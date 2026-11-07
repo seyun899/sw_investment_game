@@ -10,15 +10,14 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d
     networks:
       - project-network
 
 volumes:
   mysql_data:
-    external: true
     name: mysql_data
 
 networks:
   project-network:
-    external: true
     name: project-network
