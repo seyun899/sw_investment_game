@@ -20,8 +20,8 @@ const chartPeriods: Array<{ value: ChartPeriod; label: string }> = [
 ]
 
 export default function AssetDetail({ asset, detail, holding, history, period, onSelectPeriod }: AssetDetailProps) {
-  const high = Math.max(...history.map((point) => point.price))
-  const low = Math.min(...history.map((point) => point.price))
+  const high = history.length > 0 ? Math.max(...history.map((point) => point.price)) : null
+  const low = history.length > 0 ? Math.min(...history.map((point) => point.price)) : null
   const profit = holding?.profit ?? 0
 
   return (
@@ -58,8 +58,8 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
       </div>
       <StockChart history={history} assetName={asset.name} chartEvent={detail.chartEvent} changeRate={asset.changeRate} />
       <dl className="detail-metrics">
-        <div><dt>기간 최고가</dt><dd>{formatWon(high)}</dd></div>
-        <div><dt>기간 최저가</dt><dd>{formatWon(low)}</dd></div>
+        <div><dt>기간 최고가</dt><dd>{high === null ? '—' : formatWon(high)}</dd></div>
+        <div><dt>기간 최저가</dt><dd>{low === null ? '—' : formatWon(low)}</dd></div>
         <div><dt>보유 수량</dt><dd>{formatNumber(holding?.quantity ?? 0)}<span>주</span></dd></div>
         <div><dt>평가손익</dt><dd className={profit >= 0 ? 'up' : 'down'}>{formatSignedWon(profit)}</dd></div>
       </dl>

@@ -8,27 +8,39 @@ import PixelIcon from '../../components/Game-main/PixelIcon'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
 import {
-  assetCategories, assetDetails, assets, gameSummary, marketEvent, marketOverview,
-  mockTrades, portfolioHoldings,
+  assetCategories, assetDetails,
 } from '../../data/mockGameData'
-import { filterAssets, gameUiReducer, getTradeEstimate, initialGameUiState, selectPriceHistory } from './gameUi'
+import { createMockMarketUpdate } from '../../services/mockMarket'
+import { getGameSummary, getMarketOverview, getPortfolioHoldings } from '../../utils/gameCalculations'
+import { getTradeEstimate } from '../../utils/gameTransactions'
+import { createGameMainState, gameMainReducer } from './gameMainState'
+import { filterAssets, selectPriceHistory } from './gameUi'
 import './GameMainPage.css'
 
 export default function GameMainPage() {
-  const [ui, dispatch] = useReducer(gameUiReducer, initialGameUiState)
-  const selectedAsset = assets.find((asset) => asset.id === ui.selectedAssetId) ?? assets[0]
-  const detail = assetDetails[selectedAsset.id]
-  const holding = portfolioHoldings.find((item) => item.assetId === selectedAsset.id)
-  const history = selectPriceHistory(detail.history, ui.chartPeriod)
-  const tradePreview = getTradeEstimate(selectedAsset, ui.tradeSide, ui.quantityInput)
+  const [{ game, ui }, dispatch] = useReducer(gameMainReducer, undefined, createGameMainState)
+  const assets = game.assets
+  const selectedAsset = assets.find((asset) => asset.id === ui.selectedAssetId)
+  const detail = selectedAsset ? assetDetails[selectedAsset.id] : undefined
+  const portfolioHoldings = getPortfolioHoldings(game)
+  const gameSummary = getGameSummary(game, portfolioHoldings)
+  const marketOverview = getMarketOverview(game)
+  const holding = portfolioHoldings.find((item) => item.assetId === ui.selectedAssetId)
+  const history = selectPriceHistory(game.histories[ui.selectedAssetId ?? ''] ?? [], ui.chartPeriod)
+  const tradePreview = getTradeEstimate(game, ui.selectedAssetId, ui.tradeSide, ui.quantityInput)
+
+  function advanceMonth() {
+    const update = createMockMarketUpdate(game)
+    if (update) dispatch({ type: 'advanceMonth', update })
+  }
 
   return (
     <div className="game-main-page">
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
-        <GameHeader summary={gameSummary} />
+        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} />
         <div className="game-navigation"><nav className="game-menu" aria-label="게임 메뉴">{['주식', '뉴스', '랭킹', '유저'].map((item) => <button className={`menu-button ${item === '주식' ? 'is-active' : ''}`} type="button" aria-current={item === '주식' ? 'page' : undefined} aria-disabled="true" key={item}>{item}</button>)}</nav><span className="simulation-label"><PixelIcon name="sparkle" />VIRTUAL INVESTMENT SIMULATOR</span></div>
-        <NewsBanner event={marketEvent} />
+        <NewsBanner event={game.marketEvent} />
         <main id="game-content" className="game-content">
           <div className="trading-layout">
             <section className="market-panel game-panel" aria-labelledby="market-heading">
@@ -38,30 +50,33 @@ export default function GameMainPage() {
               </div>
               <MarketOverview overview={marketOverview} assets={assets} />
               <AssetList
-                assets={filterAssets(ui.category)}
+                assets={filterAssets(ui.category, assets)}
                 categories={assetCategories}
-                selectedAssetId={selectedAsset.id}
+                selectedAssetId={ui.selectedAssetId}
                 selectedCategory={ui.category}
                 onSelectAsset={(assetId) => dispatch({ type: 'selectAsset', assetId })}
                 onSelectCategory={(category) => dispatch({ type: 'selectCategory', category })}
               />
             </section>
             <div className="detail-and-trade">
-              <AssetDetail
+              {selectedAsset && detail ? <AssetDetail
                 asset={selectedAsset}
                 detail={detail}
                 holding={holding}
                 history={history}
                 period={ui.chartPeriod}
                 onSelectPeriod={(period) => dispatch({ type: 'selectPeriod', period })}
-              />
+              /> : <section className="asset-detail game-panel chart-placeholder">종목을 선택해 상세 정보를 확인하세요.</section>}
               <TradePanel
                 asset={selectedAsset}
                 preview={tradePreview}
                 side={ui.tradeSide}
                 quantityInput={ui.quantityInput}
+                quantityError={ui.quantityError}
+                feedback={game.feedback}
                 onSelectSide={(side) => dispatch({ type: 'selectTradeSide', side })}
                 onQuantityChange={(value) => dispatch({ type: 'setQuantity', value })}
+                onConfirm={() => dispatch({ type: 'executeTrade' })}
               />
             </div>
           </div>
@@ -69,7 +84,7 @@ export default function GameMainPage() {
             holdings={portfolioHoldings}
             assets={assets}
             summary={gameSummary}
-            trades={mockTrades}
+            trades={game.trades}
             activeTab={ui.portfolioTab}
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />

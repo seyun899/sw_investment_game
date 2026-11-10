@@ -1,16 +1,18 @@
-import { assets, gameSummary, portfolioHoldings } from '../../data/mockGameData.ts'
-import type { AssetFilter, GameAsset, PricePoint, TradeSide } from '../../data/mockGameData.ts'
+import { assets as initialAssets } from '../../data/mockGameData.ts'
+import type { AssetFilter, GameAsset, PricePoint, TradeSide } from '../../types/game.ts'
+import { QUANTITY_ERROR } from '../../utils/gameTransactions.ts'
 
 export type ChartPeriod = 3 | 6 | 'all'
 export type PortfolioTab = 'holdings' | 'history'
 
-// 화면 선택과 주문 미리보기만 관리합니다. 현금·보유분·시장 데이터는 상태에 넣지 않습니다.
+// 화면 선택만 관리합니다. 거래·시장 상태는 별도 GameState가 소유합니다.
 export interface GameUiState {
-  selectedAssetId: string
+  selectedAssetId: string | null
   category: AssetFilter
   chartPeriod: ChartPeriod
   tradeSide: TradeSide
   quantityInput: string
+  quantityError: string | null
   portfolioTab: PortfolioTab
 }
 
@@ -23,15 +25,16 @@ export type GameUiAction =
   | { type: 'selectPortfolioTab'; tab: PortfolioTab }
 
 export const initialGameUiState: GameUiState = {
-  selectedAssetId: assets[0].id,
+  selectedAssetId: initialAssets[0]?.id ?? null,
   category: '전체',
   chartPeriod: 'all',
   tradeSide: 'buy',
   quantityInput: '1',
+  quantityError: null,
   portfolioTab: 'holdings',
 }
 
-export function filterAssets(category: AssetFilter): GameAsset[] {
+export function filterAssets(category: AssetFilter, assets: GameAsset[]): GameAsset[] {
   return category === '전체' ? assets : assets.filter((asset) => asset.category === category)
 }
 
@@ -39,36 +42,15 @@ export function selectPriceHistory(history: PricePoint[], period: ChartPeriod): 
   return period === 'all' ? history : history.slice(-period)
 }
 
-export function getAvailableQuantity(asset: GameAsset, side: TradeSide): number {
-  if (side === 'buy') return Math.floor(gameSummary.cash / asset.price)
-  return portfolioHoldings.find((holding) => holding.assetId === asset.id)?.quantity ?? 0
-}
-
-// 빈 값은 편집 중에만 허용하고, 부호·소수·지수 표기·문자는 거부합니다.
-// 아주 긴 숫자를 붙여 넣어도 거래 가능 수량으로 제한하므로 금액이 넘치지 않습니다.
-export function normalizeQuantityInput(value: string, maxQuantity: number): string | null {
+// 빈 값과 0은 편집 중에 허용합니다. 실행 시 양의 정수를 다시 검증합니다.
+// 잔액·보유분 초과는 자동 보정하지 않고 거래 차단 사유로 안내합니다.
+export function normalizeQuantityInput(value: string): string | null {
   if (!/^\d*$/.test(value)) return null
   if (value === '') return ''
-  return String(Math.min(Number(value), maxQuantity))
+  return Number.isSafeInteger(Number(value)) ? String(Number(value)) : null
 }
 
-export function getTradeEstimate(asset: GameAsset, side: TradeSide, quantityInput: string) {
-  const quantity = Number(quantityInput || 0)
-  const estimatedAmount = asset.price * quantity
-
-  return {
-    quantity,
-    availableQuantity: getAvailableQuantity(asset, side),
-    estimatedAmount,
-    cashAfterTrade: gameSummary.cash + (side === 'buy' ? -estimatedAmount : estimatedAmount),
-  }
-}
-
-export type TradeEstimate = ReturnType<typeof getTradeEstimate>
-
-export function gameUiReducer(state: GameUiState, action: GameUiAction): GameUiState {
-  const currentAsset = assets.find((asset) => asset.id === state.selectedAssetId) ?? assets[0]
-
+export function gameUiReducer(state: GameUiState, action: GameUiAction, assets: GameAsset[]): GameUiState {
   switch (action.type) {
     case 'selectAsset': {
       const asset = assets.find((item) => item.id === action.assetId)
@@ -78,11 +60,12 @@ export function gameUiReducer(state: GameUiState, action: GameUiAction): GameUiS
         ...state,
         selectedAssetId: asset.id,
         category: state.category === '전체' || state.category === asset.category ? state.category : '전체',
-        quantityInput: getAvailableQuantity(asset, state.tradeSide) > 0 ? '1' : '0',
+        quantityInput: '1',
+        quantityError: null,
       }
     }
     case 'selectCategory': {
-      const filtered = filterAssets(action.category)
+      const filtered = filterAssets(action.category, assets)
       const asset = filtered.find((item) => item.id === state.selectedAssetId) ?? filtered[0]
       if (!asset) return state
 
@@ -92,7 +75,8 @@ export function gameUiReducer(state: GameUiState, action: GameUiAction): GameUiS
         selectedAssetId: asset.id,
         quantityInput: asset.id === state.selectedAssetId
           ? state.quantityInput
-          : getAvailableQuantity(asset, state.tradeSide) > 0 ? '1' : '0',
+          : '1',
+        quantityError: asset.id === state.selectedAssetId ? state.quantityError : null,
       }
     }
     case 'selectPeriod':
@@ -101,11 +85,13 @@ export function gameUiReducer(state: GameUiState, action: GameUiAction): GameUiS
       return {
         ...state,
         tradeSide: action.side,
-        quantityInput: normalizeQuantityInput(state.quantityInput, getAvailableQuantity(currentAsset, action.side)) ?? '0',
+        quantityError: null,
       }
     case 'setQuantity': {
-      const value = normalizeQuantityInput(action.value, getAvailableQuantity(currentAsset, state.tradeSide))
-      return value === null ? state : { ...state, quantityInput: value }
+      const value = normalizeQuantityInput(action.value)
+      return value === null
+        ? { ...state, quantityError: QUANTITY_ERROR }
+        : { ...state, quantityInput: value, quantityError: null }
     }
     case 'selectPortfolioTab':
       return { ...state, portfolioTab: action.tab }

@@ -5,15 +5,17 @@ import PriceChange from './PriceChange'
 interface AssetListProps {
   assets: GameAsset[]
   categories: AssetFilter[]
-  selectedAssetId: string
+  selectedAssetId: string | null
   selectedCategory: AssetFilter
   onSelectAsset: (assetId: string) => void
   onSelectCategory: (category: AssetFilter) => void
 }
 
-function Sparkline({ values, isUp }: { values: number[]; isUp: boolean }) {
-  const points = values.map((value, index) => `${3 + index * 5.8},${34 - value}`).join(' ')
-  return <svg className={`asset-sparkline ${isUp ? 'up' : 'down'}`} viewBox="0 0 70 36" fill="none" aria-hidden="true"><polyline points={points} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" /></svg>
+function Sparkline({ values, changeRate }: { values: number[]; changeRate: number }) {
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  const points = values.map((value, index) => `${values.length === 1 ? 35 : 3 + index / (values.length - 1) * 64},${high === low ? 18 : 31 - (value - low) / (high - low) * 26}`).join(' ')
+  return <svg className={`asset-sparkline ${changeRate === 0 ? 'flat' : changeRate > 0 ? 'up' : 'down'}`} viewBox="0 0 70 36" fill="none" aria-hidden="true">{values.length === 1 ? <rect x="33" y="16" width="4" height="4" fill="currentColor" /> : <polyline points={points} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" />}</svg>
 }
 
 export default function AssetList({
@@ -55,7 +57,7 @@ export default function AssetList({
                   <span className="asset-meta">{asset.category}<span> / {asset.symbol}</span></span>
                 </span>
               </span>
-              <Sparkline values={asset.trend} isUp={asset.changeRate > 0} />
+              <Sparkline values={asset.trend} changeRate={asset.changeRate} />
               <span className="asset-price">
                 <strong>{formatWon(asset.price)}</strong>
                 <PriceChange rate={asset.changeRate} />

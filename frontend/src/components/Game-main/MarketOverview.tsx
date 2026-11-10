@@ -1,8 +1,8 @@
-import type { GameAsset, marketOverview } from '../../data/mockGameData'
+import type { GameAsset, MarketOverviewData } from '../../types/game'
 import PriceChange from './PriceChange'
 
 interface MarketOverviewProps {
-  overview: typeof marketOverview
+  overview: MarketOverviewData
   assets: GameAsset[]
 }
 
@@ -17,7 +17,7 @@ export default function MarketOverview({ overview, assets }: MarketOverviewProps
         ].map((group) => (
           <div className="mover-group" key={group.title}>
             <h3 className={group.className}>{group.title}</h3>
-            <ul>{group.ids.map((id) => {
+            <ul>{group.ids.length === 0 && <li className="empty-movers">아직 변동이 없습니다.</li>}{group.ids.map((id) => {
               const asset = assets.find((item) => item.id === id)
               return asset ? <li key={id}><span>{asset.name}</span><PriceChange rate={asset.changeRate} /></li> : null
             })}</ul>

@@ -1,15 +1,15 @@
 import type { CSSProperties } from 'react'
-import type { GameAsset, MockTrade, PortfolioHolding, gameSummary } from '../../data/mockGameData'
+import type { GameAsset, GameSummary, GameTrade, PortfolioHolding } from '../../types/game'
 import type { PortfolioTab } from '../../pages/Game-main/gameUi'
-import { formatNumber, formatSignedWon, formatWon } from './formatters'
+import { formatNumber, formatPercent, formatSignedWon, formatWon } from './formatters'
 import PriceChange from './PriceChange'
 import TradeHistory from './TradeHistory'
 
 interface PortfolioPanelProps {
   holdings: PortfolioHolding[]
   assets: GameAsset[]
-  summary: typeof gameSummary
-  trades: MockTrade[]
+  summary: GameSummary
+  trades: GameTrade[]
   activeTab: PortfolioTab
   onSelectTab: (tab: PortfolioTab) => void
 }
@@ -26,7 +26,9 @@ export default function PortfolioPanel({ holdings, assets, summary, trades, acti
         </div>
         <span className="holding-count">{activeTab === 'holdings' ? '보유 종목' : '거래 건수'} <strong>{activeTab === 'holdings' ? holdings.length : trades.length}</strong></span>
       </div>
-      {activeTab === 'holdings' ? (
+      {activeTab === 'holdings' ? holdings.length === 0 ? (
+        <div className="empty-portfolio" role="status">아직 보유한 자산이 없습니다. 종목을 선택해 첫 투자를 시작하세요.</div>
+      ) : (
       <div className="portfolio-table-scroll" tabIndex={0} role="region" aria-label="보유 종목 상세 표">
         <table className="portfolio-table">
           <caption className="sr-only">보유 종목별 수량, 평균 매입가, 현재가, 평가 금액, 평가손익과 수익률</caption>
@@ -39,7 +41,19 @@ export default function PortfolioPanel({ holdings, assets, summary, trades, acti
       </div>
       ) : <TradeHistory trades={trades} assets={assets} />}
       <div className="portfolio-footer">
-        <div className="allocation" aria-label="총자산 구성 비중"><div className="allocation-bar" aria-hidden="true"><span className="allocation-cash" style={{ '--allocation': `${summary.cashAllocation}%` } as CSSProperties} />{holdings.map((holding) => <span className={`allocation-${holding.assetId}`} style={{ '--allocation': `${holding.allocation}%` } as CSSProperties} key={holding.assetId} />)}</div><ul className="allocation-legend"><li><span className="legend-square allocation-cash" />현금 {summary.cashAllocation}%</li>{holdings.map((holding) => <li key={holding.assetId}><span className={`legend-square allocation-${holding.assetId}`} />{assets.find((asset) => asset.id === holding.assetId)?.name} {holding.allocation}%</li>)}</ul></div>
+        <div className="allocation" aria-label="총자산 구성 비중">
+          <div className="allocation-bar" aria-hidden="true">
+            <span className="allocation-cash" style={{ '--allocation': `${summary.cashAllocation}%` } as CSSProperties} />
+            {holdings.map((holding) => <span className="allocation-asset" data-category={assets.find((asset) => asset.id === holding.assetId)?.category} style={{ '--allocation': `${holding.allocation}%` } as CSSProperties} key={holding.assetId} />)}
+          </div>
+          <ul className="allocation-legend">
+            <li><span className="legend-square allocation-cash" />현금 {formatPercent(summary.cashAllocation)}</li>
+            {holdings.map((holding) => {
+              const asset = assets.find((item) => item.id === holding.assetId)
+              return <li key={holding.assetId}><span className="legend-square allocation-asset" data-category={asset?.category} />{asset?.name} {formatPercent(holding.allocation)}</li>
+            })}
+          </ul>
+        </div>
         <dl className="portfolio-totals"><div><dt>총 평가손익</dt><dd className={summary.holdingsProfit >= 0 ? 'up' : 'down'}>{formatSignedWon(summary.holdingsProfit)}</dd></div><div><dt>보유 자산 평가액</dt><dd>{formatWon(summary.holdingsValue)}</dd></div></dl>
       </div>
     </section>

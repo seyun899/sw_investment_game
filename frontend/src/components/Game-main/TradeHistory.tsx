@@ -1,7 +1,8 @@
-import type { GameAsset, MockTrade } from '../../data/mockGameData'
+import type { GameAsset, GameTrade } from '../../types/game'
 import { formatNumber, formatWon } from './formatters'
 
-export default function TradeHistory({ trades, assets }: { trades: MockTrade[]; assets: GameAsset[] }) {
+export default function TradeHistory({ trades, assets }: { trades: GameTrade[]; assets: GameAsset[] }) {
+  if (trades.length === 0) return <div className="empty-portfolio" role="status">아직 거래 내역이 없습니다. 첫 매수 후 거래 기록을 확인할 수 있습니다.</div>
   return (
     <div className="portfolio-table-scroll" tabIndex={0} role="region" aria-label="거래 내역 표">
       <table className="portfolio-table trade-history-table">
@@ -31,11 +32,10 @@ export default function TradeHistory({ trades, assets }: { trades: MockTrade[]; 
                 <td><span className={`trade-side-badge ${trade.side === 'buy' ? 'up' : 'down'}`}>{trade.side === 'buy' ? '매수' : '매도'}</span></td>
                 <td>{formatNumber(trade.quantity)}주</td>
                 <td>{formatWon(trade.price)}</td>
-                <td>{formatWon(trade.price * trade.quantity)}</td>
+                <td>{formatWon(trade.totalAmount)}</td>
               </tr>
             ) : null
           })}
-          {trades.length === 0 && <tr><td colSpan={6}>아직 거래 내역이 없습니다.</td></tr>}
         </tbody>
       </table>
     </div>
