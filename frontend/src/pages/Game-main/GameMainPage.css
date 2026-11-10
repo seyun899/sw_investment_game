@@ -20,6 +20,8 @@
 }
 
 .game-shell { max-width: 1440px; margin: 0 auto; padding: 24px; }
+.game-main-page button:not(:disabled):not([aria-disabled='true']) { cursor: pointer; }
+.game-main-page button:disabled:not(.trade-confirm-button) { opacity: 0.45; cursor: not-allowed; }
 .game-panel { min-width: 0; border: 3px solid var(--border); background: var(--panel-bg); box-shadow: 4px 4px 0 #05081c; }
 .pixel-icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; vertical-align: middle; }
 .up { color: var(--up); }
@@ -93,6 +95,9 @@
 .asset-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0; }
 .asset-filters .filter-button { padding-inline: 9px; }
 .asset-list { display: flex; flex-direction: column; flex: 1 1 0; gap: 6px; height: 550px; min-height: 400px; padding: 0 5px 2px 0; overflow: auto; scrollbar-color: var(--border-light) var(--panel-inset); scrollbar-width: thin; }
+.asset-list > li { flex-shrink: 0; }
+.asset-list .asset-row { width: 100%; text-align: left; }
+.asset-row:not(.is-selected):hover { border-color: var(--border-light); }
 .asset-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 114px; align-items: center; gap: 10px; flex-shrink: 0; min-height: 65px; border: 2px solid var(--border-muted); padding: 8px 9px; background: var(--row-bg); }
 .asset-row.is-selected { border-color: var(--yellow); background: #2b388e; box-shadow: inset 0 0 0 1px #b69742; }
 .asset-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -128,8 +133,8 @@
 .category-badge { border: 1px solid var(--category-color); padding: 2px 8px; color: var(--category-color); font-size: 10px; line-height: 1.5; }
 .asset-detail-heading p { margin-top: 4px; color: #c4c9e9; font-size: 12px; line-height: 1.7; word-break: keep-all; }
 .detail-price { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
-.detail-price > strong { font-size: 36px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
-.detail-price > span { color: var(--down); font-size: 12px; white-space: nowrap; }
+.detail-price > strong { color: var(--text); font-size: 36px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.detail-price > span { font-size: 12px; white-space: nowrap; }
 .chart-toolbar { display: flex; align-items: center; gap: 9px; margin: 12px 0; color: var(--muted); font-size: 11px; }
 .toolbar-divider { margin: 0 5px; color: var(--border-light); }
 .chart-periods { display: flex; gap: 6px; }
@@ -153,12 +158,13 @@
 .detail-metrics dd { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .detail-metrics dd > span { font-weight: 400; }
 
-/* 정적 거래 주문 패널 */
+/* 거래 수량 및 금액 미리보기 */
 .trade-panel { flex: 1; padding: 13px 16px 12px; }
 .trade-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .trade-tabs button { min-height: 44px; border: 3px solid var(--down); background: var(--row-bg); color: #c5caeb; font-size: 14px; font-weight: 700; }
 .trade-tabs .buy-tab { border-color: var(--up); }
 .trade-tabs .buy-tab.is-active { background: var(--up); color: #0d2c29; }
+.trade-tabs .sell-tab.is-active { background: var(--down); color: #351b27; }
 .quantity-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
 .quantity-stepper { display: flex; height: 44px; border: 2px solid var(--border-light); }
 .quantity-stepper > button { width: 36px; padding: 0; border: 0; background: #2b388e; font-size: 23px; line-height: 1; }
@@ -178,6 +184,7 @@
 .trade-confirm-button strong { font-size: 17px; letter-spacing: 1px; }
 .trade-confirm-button > span { font-size: 12px; }
 .trade-confirm-button .pixel-icon { position: absolute; right: 14px; width: 12px; height: 12px; }
+.trade-confirm-button.is-sell { border-color: #ffc4c1; background: var(--down); color: #351b27; box-shadow: 3px 3px 0 #88444f; }
 .trade-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; color: #969fce; font-size: 10px; }
 .trade-note .status-dot { width: 4px; height: 4px; background: #828dc8; }
 
@@ -199,6 +206,9 @@
 .portfolio-table tbody td:last-child { border-right: 2px solid var(--border-muted); }
 .portfolio-asset-name { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .portfolio-table .price-change { font-size: 13px; font-weight: 400; }
+.trade-history-table th:first-child { width: 12%; }
+.trade-history-table th:nth-child(2) { text-align: left; }
+.trade-side-badge { display: inline-block; min-width: 46px; border: 1px solid currentColor; padding: 1px 8px; text-align: center; font-size: 11px; }
 .portfolio-footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 16px; }
 .allocation { width: 48%; max-width: 520px; }
 .allocation-bar { display: flex; gap: 3px; height: 9px; padding: 1px; border: 1px solid var(--border-muted); background: var(--panel-inset); }

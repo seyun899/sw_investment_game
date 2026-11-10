@@ -1,18 +1,32 @@
 import type { CSSProperties } from 'react'
-import type { GameAsset, PortfolioHolding, gameSummary } from '../../data/mockGameData'
+import type { GameAsset, MockTrade, PortfolioHolding, gameSummary } from '../../data/mockGameData'
+import type { PortfolioTab } from '../../pages/Game-main/gameUi'
 import { formatNumber, formatSignedWon, formatWon } from './formatters'
 import PriceChange from './PriceChange'
+import TradeHistory from './TradeHistory'
 
 interface PortfolioPanelProps {
   holdings: PortfolioHolding[]
   assets: GameAsset[]
   summary: typeof gameSummary
+  trades: MockTrade[]
+  activeTab: PortfolioTab
+  onSelectTab: (tab: PortfolioTab) => void
 }
 
-export default function PortfolioPanel({ holdings, assets, summary }: PortfolioPanelProps) {
+export default function PortfolioPanel({ holdings, assets, summary, trades, activeTab, onSelectTab }: PortfolioPanelProps) {
   return (
     <section className="portfolio-panel game-panel" aria-labelledby="portfolio-heading">
-      <div className="portfolio-heading"><div className="portfolio-tabs" role="group" aria-label="포트폴리오 보기"><h2 id="portfolio-heading"><button className="panel-tab is-active" type="button" aria-pressed="true" aria-disabled="true">내 포트폴리오</button></h2><button className="panel-tab" type="button" aria-pressed="false" aria-disabled="true">거래 내역</button></div><span className="holding-count">보유 종목 <strong>{holdings.length}</strong></span></div>
+      <div className="portfolio-heading">
+        <div className="portfolio-tabs" role="group" aria-label="포트폴리오 보기">
+          <h2 id="portfolio-heading">
+            <button className={`panel-tab ${activeTab === 'holdings' ? 'is-active' : ''}`} type="button" aria-pressed={activeTab === 'holdings'} onClick={() => onSelectTab('holdings')}>내 포트폴리오</button>
+          </h2>
+          <button className={`panel-tab ${activeTab === 'history' ? 'is-active' : ''}`} type="button" aria-pressed={activeTab === 'history'} onClick={() => onSelectTab('history')}>거래 내역</button>
+        </div>
+        <span className="holding-count">{activeTab === 'holdings' ? '보유 종목' : '거래 건수'} <strong>{activeTab === 'holdings' ? holdings.length : trades.length}</strong></span>
+      </div>
+      {activeTab === 'holdings' ? (
       <div className="portfolio-table-scroll" tabIndex={0} role="region" aria-label="보유 종목 상세 표">
         <table className="portfolio-table">
           <caption className="sr-only">보유 종목별 수량, 평균 매입가, 현재가, 평가 금액, 평가손익과 수익률</caption>
@@ -23,6 +37,7 @@ export default function PortfolioPanel({ holdings, assets, summary }: PortfolioP
           })}</tbody>
         </table>
       </div>
+      ) : <TradeHistory trades={trades} assets={assets} />}
       <div className="portfolio-footer">
         <div className="allocation" aria-label="총자산 구성 비중"><div className="allocation-bar" aria-hidden="true"><span className="allocation-cash" style={{ '--allocation': `${summary.cashAllocation}%` } as CSSProperties} />{holdings.map((holding) => <span className={`allocation-${holding.assetId}`} style={{ '--allocation': `${holding.allocation}%` } as CSSProperties} key={holding.assetId} />)}</div><ul className="allocation-legend"><li><span className="legend-square allocation-cash" />현금 {summary.cashAllocation}%</li>{holdings.map((holding) => <li key={holding.assetId}><span className={`legend-square allocation-${holding.assetId}`} />{assets.find((asset) => asset.id === holding.assetId)?.name} {holding.allocation}%</li>)}</ul></div>
         <dl className="portfolio-totals"><div><dt>총 평가손익</dt><dd className={summary.holdingsProfit >= 0 ? 'up' : 'down'}>{formatSignedWon(summary.holdingsProfit)}</dd></div><div><dt>보유 자산 평가액</dt><dd>{formatWon(summary.holdingsValue)}</dd></div></dl>

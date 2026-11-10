@@ -1,6 +1,9 @@
 export type AssetCategory =
   | '에너지' | '바이오' | '자원' | '외계 교류' | '여행' | '건설' | '보험' | '기술' | 'ETF'
 
+export type AssetFilter = '전체' | AssetCategory
+export type TradeSide = 'buy' | 'sell'
+
 export interface GameAsset {
   id: string
   name: string
@@ -18,12 +21,17 @@ export interface PricePoint {
 
 export interface AssetDetailData {
   description: string
-  high: number
-  low: number
-  quantity: number
-  profit: number
   history: PricePoint[]
-  chartEvent: { month: number; label: string }
+  chartEvent?: { month: number; label: string }
+}
+
+export interface MockTrade {
+  id: string
+  month: number
+  assetId: string
+  side: TradeSide
+  quantity: number
+  price: number
 }
 
 export interface PortfolioHolding {
@@ -49,7 +57,7 @@ export const gameSummary = {
   cashAllocation: 62.06,
 }
 
-export const assetCategories: Array<'전체' | AssetCategory> = [
+export const assetCategories: AssetFilter[] = [
   '전체', '에너지', '바이오', '자원', '외계 교류', '여행', '건설', '보험', '기술', 'ETF',
 ]
 
@@ -76,21 +84,40 @@ export const assets: GameAsset[] = [
   { id: 'frontier-etf', name: '프런티어 테크 ETF', symbol: 'FTEC', category: 'ETF', price: 14_520, changeRate: 1.3, trend: [5, 9, 7, 13, 10, 16, 14, 20, 17, 23, 21, 26] },
 ]
 
-export const selectedAsset = assets[0]
+function mockDetail(
+  description: string,
+  prices: number[],
+  chartEvent?: AssetDetailData['chartEvent'],
+): AssetDetailData {
+  return {
+    description,
+    history: prices.map((price, month) => ({ month, price })),
+    chartEvent,
+  }
+}
 
-export const selectedAssetDetail: AssetDetailData = {
-  description: '항성 에너지를 채굴하고 공급하는 거래소 대표 우량주',
-  high: 98_400,
-  low: 84_200,
-  quantity: 20,
-  profit: 264_000,
-  history: [
-    { month: 0, price: 98_400 }, { month: 1, price: 93_600 },
-    { month: 2, price: 97_000 }, { month: 3, price: 91_200 },
-    { month: 4, price: 88_400 }, { month: 5, price: 86_000 },
-    { month: 6, price: 84_200 },
-  ],
-  chartEvent: { month: 2, label: '태양 폭풍' },
+// 종목별로 고정된 예시 이력입니다. 현재가와 마지막 이력의 가격을 일치시킵니다.
+export const assetDetails: Record<string, AssetDetailData> = {
+  cosmo: mockDetail('항성 에너지를 채굴하고 공급하는 거래소 대표 우량주', [98_400, 93_600, 97_000, 91_200, 88_400, 86_000, 84_200], { month: 2, label: '태양 폭풍' }),
+  solar: mockDetail('궤도 위 태양광 발전소를 운영하는 친환경 에너지 기업', [37_000, 38_500, 37_800, 40_000, 39_200, 39_484, 41_300]),
+  fusion: mockDetail('차세대 핵융합 발전 설비를 개발하는 에너지 기업', [121_000, 126_000, 123_000, 131_000, 127_000, 128_887, 128_500]),
+  nebula: mockDetail('우주 환경에 적응하는 신약을 연구하는 바이오 기업', [175_000, 171_000, 168_000, 172_000, 165_000, 162_669, 156_000]),
+  geno: mockDetail('유전자 치료와 장기 우주 체류 의료 기술 전문 기업', [78_000, 76_000, 77_500, 74_000, 75_000, 72_910, 72_400]),
+  meteor: mockDetail('운석에서 희귀 광물을 채굴하는 우주 자원 기업', [19_500, 21_000, 19_500, 22_800, 24_000, 24_791, 23_700]),
+  asteroid: mockDetail('소행성 금속 자원을 정제하고 공급하는 자원 기업', [52_000, 54_000, 53_000, 56_000, 55_000, 57_972, 58_900]),
+  crystal: mockDetail('고순도 우주 크리스탈을 채굴하는 특수 자원 기업', [30_000, 31_500, 31_000, 33_000, 32_500, 34_704, 34_600]),
+  orora: mockDetail('은하 오로라 관측과 우주 관광 상품을 운영하는 기업', [52_000, 55_000, 54_000, 60_000, 58_000, 63_902, 67_800]),
+  orbital: mockDetail('행성 사이를 연결하는 항공 우편과 여객 운송 기업', [108_000, 104_000, 106_000, 99_000, 101_000, 96_781, 93_200]),
+  stardust: mockDetail('성간 여행과 휴양 행성 투어를 기획하는 관광 기업', [40_000, 42_000, 41_000, 44_000, 43_000, 45_059, 45_600]),
+  alien: mockDetail('다양한 외계 문명과 자원 및 기술을 교역하는 기업', [98_000, 102_000, 100_000, 108_000, 105_000, 110_314, 112_300]),
+  'first-contact': mockDetail('외계 문명과의 첫 교류를 지원하는 통신 전문 기업', [88_000, 84_000, 86_000, 81_000, 82_000, 77_429, 76_500]),
+  nova: mockDetail('우주 기지와 행성 기반 시설을 건설하는 기업', [32_000, 34_000, 33_000, 36_000, 35_000, 37_451, 38_200]),
+  lunar: mockDetail('달과 주변 행성의 거주 시설을 개발하는 건설 기업', [49_000, 51_000, 50_000, 53_000, 52_000, 54_365, 54_800]),
+  starshield: mockDetail('우주 항해와 행성 재난 위험을 보장하는 보험 기업', [55_000, 57_000, 56_000, 59_000, 58_000, 60_763, 62_100]),
+  quantum: mockDetail('양자 컴퓨터와 성간 연산 인프라를 개발하는 기술 기업', [158_000, 165_000, 162_000, 175_000, 170_000, 180_569, 184_000]),
+  'cosmic-ai': mockDetail('우주 탐사와 자율 항해를 위한 인공지능 전문 기업', [112_000, 108_000, 110_000, 104_000, 106_000, 98_986, 97_600]),
+  'galaxy-etf': mockDetail('갤럭시 시장의 주요 기업에 분산 투자하는 지수 ETF', [10_000, 10_100, 10_050, 10_300, 10_150, 10_217, 10_207]),
+  'frontier-etf': mockDetail('우주 개척과 차세대 기술 기업에 투자하는 테마 ETF', [12_500, 13_000, 12_800, 13_700, 13_400, 14_334, 14_520]),
 }
 
 export const marketOverview = {
@@ -107,14 +134,13 @@ export const marketEvent = {
   countdown: '3개월 후',
 }
 
-export const tradePreview = {
-  quantity: 1,
-  availableQuantity: 78,
-  estimatedAmount: 84_200,
-  cashAfterTrade: 6_545_800,
-}
-
 export const portfolioHoldings: PortfolioHolding[] = [
   { assetId: 'cosmo', quantity: 20, averagePrice: 71_000, valuation: 1_684_000, profit: 264_000, returnRate: 18.59, allocation: 15.76 },
   { assetId: 'meteor', quantity: 100, averagePrice: 19_500, valuation: 2_370_000, profit: 420_000, returnRate: 21.54, allocation: 22.18 },
+]
+
+// 기존 보유분에 대응하는 표시용 거래 내역이며, UI 조작으로 추가되지 않습니다.
+export const mockTrades: MockTrade[] = [
+  { id: 'trade-2', month: 2, assetId: 'meteor', side: 'buy', quantity: 100, price: 19_500 },
+  { id: 'trade-1', month: 1, assetId: 'cosmo', side: 'buy', quantity: 20, price: 71_000 },
 ]
