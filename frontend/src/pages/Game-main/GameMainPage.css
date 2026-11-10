@@ -1,0 +1,384 @@
+.game-main-page {
+  --game-bg: #0b0e28;
+  --panel-bg: #151a3d;
+  --panel-inset: #101531;
+  --row-bg: #1c2452;
+  --border: #3e489e;
+  --border-muted: #2b326b;
+  --border-light: #626dc0;
+  --text: #e9e9fc;
+  --muted: #a9b0dc;
+  --cyan: #41cfe2;
+  --yellow: #ffdf52;
+  --up: #5ceeb2;
+  --down: #ff8581;
+  min-height: 100svh;
+  background: var(--game-bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.game-shell { max-width: 1440px; margin: 0 auto; padding: 24px; }
+.game-panel { min-width: 0; border: 3px solid var(--border); background: var(--panel-bg); box-shadow: 4px 4px 0 #05081c; }
+.pixel-icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; vertical-align: middle; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--muted); }
+.price-change { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-change > span { font-family: Arial, sans-serif; font-size: 1.05em; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.skip-link { position: fixed; z-index: 10; top: -80px; left: 24px; padding: 12px; background: var(--yellow); color: var(--game-bg); }
+.skip-link:focus { top: 12px; }
+
+/* 상단 게임 정보 */
+.game-header { display: grid; grid-template-columns: minmax(210px, 1fr) auto 168px 154px; align-items: center; gap: 12px; min-height: 88px; padding: 12px 14px 12px 18px; }
+.game-brand { display: flex; align-items: center; gap: 13px; }
+.brand-planet { width: 42px; height: 38px; }
+.game-brand h1 { color: var(--cyan); font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: 0.4px; white-space: nowrap; }
+.game-brand p { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.header-stats { display: grid; grid-template-columns: 148px 158px 112px; gap: 12px; }
+.header-stat, .month-status { display: flex; flex-direction: column; justify-content: center; min-height: 58px; border: 2px solid var(--border); padding: 5px 11px; background: var(--row-bg); }
+.header-stat dt { color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1.4; }
+.header-stat dt span { margin-left: 4px; font-size: 9px; font-weight: 400; }
+.header-stat dd { font-size: 20px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.return-stat dt span { display: none; }
+.return-stat dd { font-size: 19px; }
+.month-label { display: flex; align-items: baseline; justify-content: space-between; color: var(--muted); font-size: 11px; font-weight: 700; }
+.month-label strong { color: var(--text); font-size: 13px; }
+.month-label strong span { color: var(--muted); }
+.month-status progress { appearance: none; display: block; width: 100%; height: 14px; margin-top: 7px; overflow: hidden; border: 2px solid var(--border-light); background: var(--game-bg); border-radius: 0; }
+.month-status progress::-webkit-progress-bar { background: var(--game-bg); }
+.month-status progress::-webkit-progress-value { background: var(--cyan); box-shadow: inset 0 3px 0 #7ee4ed, inset 0 -3px 0 #2d9eae; }
+.month-status progress::-moz-progress-bar { background: var(--cyan); }
+.next-month-button { display: flex; align-items: center; justify-content: center; gap: 10px; align-self: stretch; min-height: 58px; border: 3px solid #fff0a0; background: var(--yellow); color: #181320; box-shadow: 4px 4px 0 #8f761c; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.next-month-button .pixel-icon { width: 12px; height: 12px; }
+.game-navigation { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 16px 0; }
+.game-menu { display: flex; gap: 8px; }
+.menu-button { min-width: 90px; min-height: 42px; padding: 7px 22px; border: 3px solid var(--border); background: var(--panel-bg); color: #c8cced; font-size: 14px; font-weight: 700; }
+.menu-button.is-active { border-color: var(--yellow); background: #2b388d; color: var(--yellow); }
+.simulation-label { display: flex; align-items: center; gap: 8px; color: #838cc3; font-size: 10px; letter-spacing: 1px; }
+.simulation-label .pixel-icon { width: 10px; height: 10px; color: var(--border-light); }
+
+/* 현재 시장 이벤트 */
+.news-banner { display: flex; align-items: center; gap: 12px; min-height: 54px; margin-bottom: 16px; border: 3px solid #fc6b75; padding: 9px 16px; background: #3e2026; color: #f4c8bc; }
+.news-label { display: flex; align-items: center; gap: 12px; color: #ffa08c; }
+.news-label strong { font-size: 13px; letter-spacing: 0.4px; }
+.news-label .pixel-icon { width: 23px; height: 23px; color: #ffb36b; }
+.news-banner p { font-size: 12px; line-height: 1.7; }
+.news-banner p strong { font-weight: 400; }
+.news-separator { margin: 0 6px; }
+.event-countdown { flex-shrink: 0; margin-left: auto; padding: 4px 8px; background: #ff707b; color: #2b1623; font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* 좌측 시장과 우측 종목 상세/거래 */
+.game-content { display: flex; flex-direction: column; gap: 16px; }
+.trading-layout { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); align-items: stretch; gap: 16px; }
+.market-panel { display: flex; flex-direction: column; padding: 14px 16px 12px; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.panel-heading h2 { color: var(--cyan); font-size: 16px; font-weight: 700; line-height: 1.5; letter-spacing: 0.5px; }
+.panel-heading > span { color: var(--muted); font-size: 11px; text-align: right; }
+.market-sentiment { margin-right: 8px; color: var(--yellow); }
+.market-index { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 50px; padding: 9px 11px; border: 2px solid var(--border); background: var(--row-bg); }
+.market-index > span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.market-index > div { display: flex; align-items: center; gap: 12px; }
+.market-index strong { font-size: 20px; line-height: 1; }
+.market-index .price-change { font-size: 13px; }
+.market-movers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.mover-group { border: 2px solid var(--border-muted); padding: 8px 10px; background: var(--panel-inset); }
+.mover-group h3 { margin-bottom: 5px; font-size: 12px; line-height: 1.5; }
+.mover-group li { display: flex; justify-content: space-between; gap: 5px; font-size: 11px; line-height: 1.6; }
+.mover-group li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-button { min-height: 29px; padding: 3px 10px; border: 2px solid var(--border-light); background: var(--row-bg); color: #cbd0ed; font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.filter-button.is-active { border-color: #fff0a0; background: var(--yellow); color: #1c1731; }
+.asset-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0; }
+.asset-filters .filter-button { padding-inline: 9px; }
+.asset-list { display: flex; flex-direction: column; flex: 1 1 0; gap: 6px; height: 550px; min-height: 400px; padding: 0 5px 2px 0; overflow: auto; scrollbar-color: var(--border-light) var(--panel-inset); scrollbar-width: thin; }
+.asset-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 114px; align-items: center; gap: 10px; flex-shrink: 0; min-height: 65px; border: 2px solid var(--border-muted); padding: 8px 9px; background: var(--row-bg); }
+.asset-row.is-selected { border-color: var(--yellow); background: #2b388e; box-shadow: inset 0 0 0 1px #b69742; }
+.asset-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.asset-identity > span:last-child { min-width: 0; }
+.asset-identity strong { display: block; overflow: hidden; color: #f0efff; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.asset-meta { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.asset-meta > span { color: #969fd3; font-size: 9px; }
+.category-square { --category-color: #b5c0cd; display: inline-block; width: 10px; height: 10px; flex-shrink: 0; background: var(--category-color); }
+[data-category='에너지'] { --category-color: #ffbf64; }
+[data-category='바이오'] { --category-color: #ec87bd; }
+[data-category='자원'] { --category-color: #b7c7ce; }
+[data-category='외계 교류'] { --category-color: #c093ec; }
+[data-category='여행'] { --category-color: #5ec7ed; }
+[data-category='건설'] { --category-color: #ff9d75; }
+[data-category='보험'] { --category-color: #8bd6ab; }
+[data-category='기술'] { --category-color: #9cafff; }
+[data-category='ETF'] { --category-color: #e2d67a; }
+.asset-sparkline { display: block; width: 70px; height: 36px; }
+.asset-price { display: flex; flex-direction: column; align-items: flex-end; }
+.asset-price > strong { font-size: 17px; line-height: 1.4; white-space: nowrap; }
+.asset-price .price-change { font-size: 11px; }
+.market-footnote { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 10px; }
+.market-footnote > span:last-child { margin-left: auto; }
+.status-dot { display: inline-block; width: 5px; height: 5px; flex-shrink: 0; background: var(--cyan); }
+.detail-and-trade { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* 종목 상세와 월별 가격 차트 */
+.asset-detail { padding: 16px; }
+.asset-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.asset-detail-heading > div:first-child { min-width: 0; }
+.asset-detail-name { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.asset-detail-name h2 { font-size: 22px; line-height: 1.5; font-weight: 700; }
+.category-badge { border: 1px solid var(--category-color); padding: 2px 8px; color: var(--category-color); font-size: 10px; line-height: 1.5; }
+.asset-detail-heading p { margin-top: 4px; color: #c4c9e9; font-size: 12px; line-height: 1.7; word-break: keep-all; }
+.detail-price { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.detail-price > strong { font-size: 36px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.detail-price > span { color: var(--down); font-size: 12px; white-space: nowrap; }
+.chart-toolbar { display: flex; align-items: center; gap: 9px; margin: 12px 0; color: var(--muted); font-size: 11px; }
+.toolbar-divider { margin: 0 5px; color: var(--border-light); }
+.chart-periods { display: flex; gap: 6px; }
+.chart-periods .filter-button { min-width: 49px; }
+.chart-unit { margin-left: auto; color: #919acc; font-size: 10px; }
+.stock-chart { overflow: hidden; border: 2px solid var(--border-muted); background: var(--game-bg); }
+.stock-chart svg { display: block; width: 100%; height: auto; }
+.chart-down { color: var(--down); }
+.chart-up { color: var(--up); }
+.chart-gridline { stroke: #242a56; stroke-width: 1; }
+.chart-gridline-vertical { stroke-dasharray: 3 6; opacity: 0.4; }
+.chart-price-label { fill: var(--muted); font-size: 11px; }
+.chart-month-label { fill: #9ba5d9; font-size: 10px; }
+.chart-event line { stroke: var(--yellow); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.35; }
+.chart-event rect { fill: var(--yellow); stroke: var(--game-bg); stroke-width: 1.5; }
+.chart-event text { fill: var(--yellow); font-size: 11px; }
+.chart-endpoint { fill: currentColor; stroke: var(--game-bg); stroke-width: 1.5; }
+.detail-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.detail-metrics > div { min-width: 0; border: 2px solid var(--border-muted); padding: 7px 9px; background: var(--row-bg); }
+.detail-metrics dt { color: var(--muted); font-size: 10px; }
+.detail-metrics dd { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.detail-metrics dd > span { font-weight: 400; }
+
+/* 정적 거래 주문 패널 */
+.trade-panel { flex: 1; padding: 13px 16px 12px; }
+.trade-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trade-tabs button { min-height: 44px; border: 3px solid var(--down); background: var(--row-bg); color: #c5caeb; font-size: 14px; font-weight: 700; }
+.trade-tabs .buy-tab { border-color: var(--up); }
+.trade-tabs .buy-tab.is-active { background: var(--up); color: #0d2c29; }
+.quantity-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+.quantity-stepper { display: flex; height: 44px; border: 2px solid var(--border-light); }
+.quantity-stepper > button { width: 36px; padding: 0; border: 0; background: #2b388e; font-size: 23px; line-height: 1; }
+.quantity-input { display: flex; align-items: center; justify-content: center; width: 92px; padding: 0 12px; border-inline: 2px solid var(--border-light); background: var(--game-bg); font-size: 22px; }
+.quantity-input input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: right; outline-offset: 2px; }
+.quantity-input > span:last-child { flex-shrink: 0; }
+.quantity-presets { display: flex; gap: 6px; }
+.quantity-presets .filter-button { min-height: 32px; }
+.available-quantity { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.available-quantity strong { font-weight: 400; }
+.trade-summary { display: flex; flex-direction: column; gap: 10px; border: 2px solid var(--border-muted); padding: 11px 12px; background: var(--panel-inset); }
+.trade-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trade-summary dt { color: var(--muted); font-size: 12px; }
+.trade-summary dt > span { color: #858fc4; font-size: 10px; }
+.trade-summary dd { font-size: 16px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.trade-confirm-button { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 50px; margin-top: 12px; padding: 8px 24px; border: 3px solid #beffdf; background: var(--up); color: #0d2c29; box-shadow: 3px 3px 0 #267b67; }
+.trade-confirm-button strong { font-size: 17px; letter-spacing: 1px; }
+.trade-confirm-button > span { font-size: 12px; }
+.trade-confirm-button .pixel-icon { position: absolute; right: 14px; width: 12px; height: 12px; }
+.trade-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; color: #969fce; font-size: 10px; }
+.trade-note .status-dot { width: 4px; height: 4px; background: #828dc8; }
+
+/* 하단 보유 자산 */
+.portfolio-panel { padding: 16px; }
+.portfolio-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.portfolio-tabs { display: flex; gap: 8px; }
+.portfolio-tabs h2 { display: flex; font-size: inherit; }
+.panel-tab { min-height: 38px; border: 3px solid var(--border-light); padding: 6px 16px; background: var(--row-bg); color: #c9cdef; font-size: 13px; font-weight: 700; }
+.panel-tab.is-active { border-color: #aab1de; background: var(--yellow); color: #1c1731; }
+.holding-count { color: var(--muted); font-size: 11px; }
+.holding-count strong { margin-left: 5px; color: var(--text); font-weight: 400; }
+.portfolio-table-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-light) var(--panel-inset); }
+.portfolio-table { width: 100%; min-width: 800px; border-collapse: separate; border-spacing: 0 5px; text-align: right; font-variant-numeric: tabular-nums; }
+.portfolio-table thead th { padding: 2px 10px; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.portfolio-table th:first-child { width: 23%; text-align: left; }
+.portfolio-table tbody th, .portfolio-table tbody td { height: 50px; padding: 10px; border-block: 2px solid var(--border-muted); background: var(--row-bg); font-size: 14px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.portfolio-table tbody th { border-left: 2px solid var(--border-muted); }
+.portfolio-table tbody td:last-child { border-right: 2px solid var(--border-muted); }
+.portfolio-asset-name { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.portfolio-table .price-change { font-size: 13px; font-weight: 400; }
+.portfolio-footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 16px; }
+.allocation { width: 48%; max-width: 520px; }
+.allocation-bar { display: flex; gap: 3px; height: 9px; padding: 1px; border: 1px solid var(--border-muted); background: var(--panel-inset); }
+.allocation-bar > span { width: var(--allocation); }
+.allocation-cash { background: #6672bd; }
+.allocation-cosmo { background: #ffbf64; }
+.allocation-meteor { background: #b7c7ce; }
+.allocation-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 7px; color: #a2abd6; font-size: 9px; }
+.allocation-legend li { display: flex; align-items: center; gap: 5px; }
+.legend-square { display: inline-block; width: 6px; height: 6px; }
+.portfolio-totals { display: flex; align-items: center; gap: 28px; }
+.portfolio-totals > div { text-align: right; }
+.portfolio-totals dt { color: var(--muted); font-size: 10px; }
+.portfolio-totals dd { margin-top: 3px; font-size: 18px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.game-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; color: #858dbd; font-size: 9px; letter-spacing: 0.2px; }
+.footer-divider { margin: 0 6px; color: var(--border); }
+
+/* 좁은 데스크톱과 태블릿 */
+@media (max-width: 1250px) {
+  .game-header { grid-template-columns: minmax(185px, 1fr) auto 145px 142px; gap: 10px; padding-inline: 12px; }
+  .game-brand { gap: 9px; }
+  .brand-planet { width: 36px; height: 34px; }
+  .game-brand h1 { font-size: 16px; }
+  .header-stats { grid-template-columns: 132px 140px 96px; gap: 9px; }
+  .header-stat { padding-inline: 8px; }
+  .header-stat dd { font-size: 18px; }
+  .header-stat dt span { display: none; }
+  .return-stat dd { font-size: 17px; }
+  .next-month-button { gap: 6px; font-size: 13px; }
+  .asset-row { grid-template-columns: minmax(0, 1fr) 55px 103px; gap: 7px; }
+  .asset-sparkline { width: 55px; }
+  .asset-identity { gap: 7px; }
+  .asset-identity strong { font-size: 12px; }
+  .asset-price > strong { font-size: 16px; }
+  .asset-detail-name { gap: 7px; }
+  .asset-detail-name h2 { font-size: 20px; }
+  .detail-price > strong { font-size: 30px; }
+  .detail-metrics { gap: 6px; }
+  .detail-metrics > div { padding-inline: 6px; }
+  .detail-metrics dd { font-size: 14px; }
+  .quantity-controls { gap: 9px; }
+  .portfolio-table tbody th, .portfolio-table tbody td { font-size: 12px; }
+}
+
+@media (max-width: 1050px) {
+  .game-shell { padding: 20px; }
+  .game-header { grid-template-columns: 1fr 180px 154px; gap: 12px; }
+  .game-brand { grid-column: 1 / -1; padding: 2px 3px; }
+  .game-brand h1 { font-size: 18px; }
+  .header-stats { grid-template-columns: 1fr 1.1fr 0.85fr; gap: 9px; }
+  .game-header .header-stat dd { font-size: 19px; }
+  .trading-layout { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 14px; }
+  .market-panel, .asset-detail, .trade-panel { padding-inline: 12px; }
+  .asset-row { grid-template-columns: minmax(0, 1fr) 104px; }
+  .asset-sparkline { display: none; }
+  .market-sentiment { display: none; }
+  .asset-detail-heading { flex-wrap: wrap; gap: 6px; }
+  .detail-price { flex-direction: row; align-items: baseline; gap: 12px; width: 100%; }
+  .detail-price > strong { font-size: 28px; }
+  .detail-metrics { grid-template-columns: 1fr 1fr; }
+  .detail-metrics dd { font-size: 17px; }
+  .chart-toolbar { flex-wrap: wrap; gap: 6px; }
+  .chart-unit { display: none; }
+  .portfolio-footer { align-items: flex-end; gap: 16px; }
+  .portfolio-totals { gap: 18px; }
+  .portfolio-totals dd { font-size: 16px; }
+}
+
+/* 작은 태블릿과 모바일에서는 패널을 한 열로 배치 */
+@media (max-width: 760px) {
+  .game-shell { padding: 14px; }
+  .game-header { grid-template-columns: 1fr 154px; gap: 12px; padding: 12px; }
+  .game-brand { grid-column: 1 / -1; }
+  .header-stats { grid-column: 1 / -1; }
+  .game-header .header-stat dd { font-size: 21px; }
+  .game-navigation { margin-block: 14px; }
+  .game-menu { gap: 7px; }
+  .menu-button { min-width: 78px; min-height: 40px; padding-inline: 16px; }
+  .simulation-label { display: none; }
+  .news-banner { align-items: flex-start; flex-wrap: wrap; gap: 7px 10px; padding: 10px 12px; }
+  .news-label { gap: 8px; }
+  .news-banner p { flex-basis: 100%; order: 3; font-size: 11px; word-break: keep-all; }
+  .event-countdown { padding: 2px 7px; font-size: 11px; }
+  .trading-layout { grid-template-columns: minmax(0, 1fr); }
+  .market-panel { padding: 12px; }
+  .market-sentiment { display: inline; }
+  .asset-list { flex: 0 1 auto; height: 358px; min-height: 0; }
+  .asset-row { grid-template-columns: minmax(0, 1fr) 70px 116px; min-height: 64px; }
+  .asset-sparkline { display: block; width: 70px; }
+  .asset-identity strong { font-size: 13px; }
+  .asset-price > strong { font-size: 17px; }
+  .detail-and-trade { gap: 14px; }
+  .asset-detail, .trade-panel { padding: 14px; }
+  .asset-detail-heading { flex-wrap: nowrap; gap: 12px; }
+  .asset-detail-name h2 { font-size: 21px; }
+  .detail-price { flex-direction: column; align-items: flex-end; gap: 0; width: auto; }
+  .detail-price > strong { font-size: 32px; }
+  .detail-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .detail-metrics dd { font-size: 16px; }
+  .chart-unit { display: block; }
+  .quantity-controls { gap: 12px; }
+  .portfolio-panel { padding: 12px; }
+  .portfolio-footer { flex-direction: column-reverse; align-items: stretch; }
+  .portfolio-totals { justify-content: space-between; }
+  .allocation { width: 100%; max-width: none; }
+  .allocation-legend { font-size: 10px; }
+  .game-footer { flex-direction: column; gap: 5px; margin-top: 16px; }
+}
+
+@media (max-width: 440px) {
+  .game-shell { padding: 10px; }
+  .game-header { grid-template-columns: minmax(0, 1fr) 140px; gap: 10px; padding: 10px; }
+  .game-brand h1 { font-size: 17px; }
+  .game-brand p { font-size: 11px; }
+  .header-stats { gap: 6px; grid-template-columns: 1fr 1.1fr 0.8fr; }
+  .header-stat { min-height: 57px; padding: 6px; }
+  .header-stat dt { font-size: 9px; }
+  .game-header .header-stat dd { font-size: 15px; }
+  .game-header .return-stat dd { font-size: 16px; }
+  .month-status { padding-inline: 8px; }
+  .month-label { gap: 6px; font-size: 10px; }
+  .next-month-button { font-size: 12px; }
+  .game-menu { width: 100%; }
+  .menu-button { flex: 1; min-width: 0; padding-inline: 10px; font-size: 13px; }
+  .panel-heading > span { font-size: 10px; }
+  .market-panel { padding-inline: 10px; }
+  .market-index { padding-inline: 9px; }
+  .market-index > span { font-size: 10px; }
+  .market-index > div { gap: 7px; }
+  .market-index strong { font-size: 18px; }
+  .mover-group { padding: 7px; }
+  .mover-group li { font-size: 10px; }
+  .asset-filters { gap: 5px; }
+  .asset-filters .filter-button { padding-inline: 8px; }
+  .asset-row { grid-template-columns: minmax(0, 1fr) 46px 99px; gap: 6px; padding-inline: 7px; }
+  .asset-identity { gap: 6px; }
+  .asset-identity strong { font-size: 11px; }
+  .asset-meta { font-size: 9px; }
+  .asset-meta > span { font-size: 8px; }
+  .category-square { width: 8px; height: 8px; }
+  .asset-sparkline { width: 46px; }
+  .asset-price > strong { font-size: 15px; }
+  .asset-detail, .trade-panel { padding-inline: 11px; }
+  .asset-detail-heading { flex-wrap: wrap; }
+  .asset-detail-name h2 { font-size: 21px; }
+  .asset-detail-heading p { font-size: 11px; }
+  .detail-price { flex-direction: row; align-items: baseline; gap: 12px; width: 100%; }
+  .detail-price > strong { font-size: 30px; }
+  .detail-price > span { font-size: 11px; }
+  .chart-toolbar { font-size: 10px; }
+  .chart-toolbar > span:first-child { font-size: 9px; }
+  .chart-periods { gap: 5px; }
+  .chart-periods .filter-button { min-width: 45px; padding-inline: 7px; }
+  .chart-unit { display: none; }
+  .detail-metrics { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .detail-metrics > div { padding-inline: 9px; }
+  .detail-metrics dd { font-size: 17px; }
+  .quantity-controls { gap: 10px; }
+  .quantity-stepper > button { width: 31px; }
+  .quantity-input { width: 77px; padding-inline: 9px; }
+  .quantity-presets { gap: 5px; }
+  .quantity-presets .filter-button { padding-inline: 7px; }
+  .available-quantity { width: 100%; margin-top: -4px; text-align: right; font-size: 10px; }
+  .trade-summary { padding-inline: 9px; }
+  .trade-summary dt { font-size: 10px; }
+  .trade-summary dt > span { font-size: 9px; }
+  .trade-summary dd { font-size: 15px; }
+  .trade-note { font-size: 9px; }
+  .panel-tab { padding-inline: 12px; font-size: 12px; }
+  .holding-count { font-size: 10px; }
+  .portfolio-totals dd { font-size: 17px; }
+  .allocation-legend { gap: 5px 10px; font-size: 8px; }
+}
+
+@media (max-width: 359px) {
+  .game-header .header-stat dd, .game-header .return-stat dd { font-size: 13px; }
+  .asset-row { grid-template-columns: minmax(0, 1fr) 97px; }
+  .asset-sparkline { display: none; }
+  .month-label { font-size: 9px; }
+  .month-label strong { font-size: 11px; }
+  .portfolio-totals dd { font-size: 15px; }
+  .trade-note { font-size: 8px; }
+}
