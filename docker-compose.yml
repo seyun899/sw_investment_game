@@ -1,4 +1,17 @@
 services:
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: project-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - project-network
+
   mysql:
     image: mysql:8.4
     container_name: project-mysql
