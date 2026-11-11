@@ -6,8 +6,7 @@ WORKDIR /app
 RUN npm install -g npm@11.20.0
 
 # 의존성 설치
-COPY package.json
-package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
 # 프로젝트 파일 복사
