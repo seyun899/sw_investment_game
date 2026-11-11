@@ -12,6 +12,21 @@ services:
     networks:
       - project-network
 
+  backend:
+    build:
+      context: ./backend
+    container_name: project-backend
+    ports:
+      - "8080:8080"
+    environment:
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - project-network
+
   mysql:
     image: mysql:8.4
     container_name: project-mysql
@@ -26,6 +41,14 @@ services:
       - ./database:/docker-entrypoint-initdb.d
     networks:
       - project-network
+    healthcheck:
+      test:
+       - CMD-SHELL
+       - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
 volumes:
   mysql_data:
