@@ -112,7 +112,8 @@
 [data-category='외계 교류'] { --category-color: #c093ec; }
 [data-category='여행'] { --category-color: #5ec7ed; }
 [data-category='건설'] { --category-color: #ff9d75; }
-[data-category='보험'] { --category-color: #8bd6ab; }
+[data-category='방산'] { --category-color: #8bd6ab; }
+[data-category='엔터'] { --category-color: #ed91c7; }
 [data-category='기술'] { --category-color: #9cafff; }
 [data-category='ETF'] { --category-color: #e2d67a; }
 .asset-sparkline { display: block; width: 70px; height: 36px; }

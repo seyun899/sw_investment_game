@@ -35,7 +35,7 @@ export default function StartPage({ onStart }: StartPageProps) {
 
         <section className="start-guide" aria-label="게임 안내">
           <article><span className="guide-number">01</span><div><h2>기본 규칙</h2><p>초기 자금 1,000만 원으로 시작해 12개월 동안 투자하고, 마지막 달에 총자산과 수익률을 확인합니다.</p></div><span className="guide-icon" aria-hidden="true">◷</span></article>
-          <article><span className="guide-number">02</span><div><h2>자산 거래</h2><p>가상 기업과 ETF를 살펴보고 매수·매도하세요. 매수는 보유 현금 안에서, 매도는 보유 수량만큼 가능합니다.</p></div><span className="guide-icon" aria-hidden="true">↗</span></article>
+          <article><span className="guide-number">02</span><div><h2>자산 거래</h2><p>다양한 가상 기업과 ETF를 살펴보고 매수·매도하세요. 매수는 보유 현금 안에서, 매도는 보유 수량만큼 가능합니다.</p></div><span className="guide-icon" aria-hidden="true">↗</span></article>
           <article><span className="guide-number">03</span><div><h2>돌발 이벤트</h2><p>매월 시장 뉴스와 자산 가격 변동이 공개됩니다. 이벤트 내용을 확인하고 다음 투자 전략을 세워보세요.</p></div><span className="guide-icon" aria-hidden="true">✦</span></article>
         </section>
         <footer className="start-footer"><span>GALAXY EXCHANGE <i /> INVESTMENT SIMULATOR</span><span>가상 자산으로 즐기는 투자 전략 게임</span></footer>

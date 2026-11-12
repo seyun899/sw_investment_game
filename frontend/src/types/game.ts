@@ -1,5 +1,5 @@
 export type AssetCategory =
-  | '에너지' | '바이오' | '자원' | '외계 교류' | '여행' | '건설' | '보험' | '기술' | 'ETF'
+  | '에너지' | '바이오' | '자원' | '외계 교류' | '여행' | '건설' | '방산' | '엔터' | '기술' | 'ETF'
 export type AssetFilter = '전체' | AssetCategory
 export type TradeSide = 'buy' | 'sell'
 
