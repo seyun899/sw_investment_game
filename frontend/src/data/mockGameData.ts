@@ -5,7 +5,7 @@ export type { AssetCategory, AssetDetailData, AssetFilter, GameAsset, GameTrade,
 export const gameConfig = { initialCash: 10_000_000, totalMonths: 12 }
 
 export const assetCategories: AssetFilter[] = [
-  '전체', '에너지', '바이오', '자원', '외계 교류', '여행', '건설', '보험', '기술', 'ETF',
+  '전체', '에너지', '바이오', '자원', '외계 교류', '여행', '건설', '방산', '엔터', '기술', 'ETF',
 ]
 
 const assetCatalog: Array<Omit<GameAsset, 'changeRate' | 'trend'>> = [
@@ -24,7 +24,10 @@ const assetCatalog: Array<Omit<GameAsset, 'changeRate' | 'trend'>> = [
   { id: 'first-contact', name: '퍼스트 콘택트', symbol: 'FSTC', category: '외계 교류', price: 76_500 },
   { id: 'nova', name: '노바 건설', symbol: 'NOVA', category: '건설', price: 38_200 },
   { id: 'lunar', name: '루나 해비타트', symbol: 'LUNA', category: '건설', price: 54_800 },
-  { id: 'starshield', name: '스타실드 보험', symbol: 'SHLD', category: '보험', price: 62_100 },
+  { id: 'starshield', name: '스타실드 디펜스', symbol: 'SHLD', category: '방산', price: 62_100 },
+  { id: 'orbit-defense', name: '오비트 방산', symbol: 'OBDF', category: '방산', price: 88_700 },
+  { id: 'starlight', name: '스타라이트 엔터', symbol: 'STLE', category: '엔터', price: 47_200 },
+  { id: 'galaxy-media', name: '갤럭시 미디어', symbol: 'GXMD', category: '엔터', price: 31_800 },
   { id: 'quantum', name: '퀀텀 코어', symbol: 'QNTM', category: '기술', price: 184_000 },
   { id: 'cosmic-ai', name: '코스믹 AI', symbol: 'CSAI', category: '기술', price: 97_600 },
   { id: 'galaxy-etf', name: '갤럭시 인덱스 ETF', symbol: 'GX100', category: 'ETF', price: 10_207 },
@@ -52,7 +55,10 @@ export const assetDetails: Record<string, AssetDetailData> = {
   'first-contact': { description: '외계 문명과의 첫 교류를 지원하는 통신 전문 기업' },
   nova: { description: '우주 기지와 행성 기반 시설을 건설하는 기업' },
   lunar: { description: '달과 주변 행성의 거주 시설을 개발하는 건설 기업' },
-  starshield: { description: '우주 항해와 행성 재난 위험을 보장하는 보험 기업' },
+  starshield: { description: '행성 방어 시스템과 우주 함선용 보호막을 개발하는 방산 기업' },
+  'orbit-defense': { description: '궤도 감시 위성과 자율 방위 드론을 제작하는 방산 기업' },
+  starlight: { description: '은하 아이돌과 홀로그램 공연을 기획하는 엔터테인먼트 기업' },
+  'galaxy-media': { description: '성간 스트리밍과 실감형 콘텐츠를 제공하는 미디어 기업' },
   quantum: { description: '양자 컴퓨터와 성간 연산 인프라를 개발하는 기술 기업' },
   'cosmic-ai': { description: '우주 탐사와 자율 항해를 위한 인공지능 전문 기업' },
   'galaxy-etf': { description: '갤럭시 시장의 주요 기업에 분산 투자하는 지수 ETF' },
@@ -64,11 +70,3 @@ export const initialMarketEvent: MarketEvent = {
   description: '1,000만 원으로 투자를 시작하세요. 월 진행 시 시연용 가격과 이벤트가 갱신됩니다.',
   countdown: '1개월',
 }
-
-// 가격에 효과를 적용하지 않는 시연용 안내입니다. 실제 이벤트 정책은 서버에서 결정합니다.
-export const mockMarketEvents: Array<Omit<MarketEvent, 'countdown'>> = [
-  { title: '우주 에너지 포럼 개최', description: '에너지 기업들의 신규 기술이 공개됐습니다. 이번 달 시장 가격을 확인하세요.' },
-  { title: '성간 물류 동향 발표', description: '새로운 교역 항로에 관심이 모이고 있습니다. 투자 자산의 변화를 살펴보세요.' },
-  { title: '은하 기술 박람회 개막', description: '차세대 기술 기업들의 소식이 전해졌습니다. 이번 달 투자 전략을 점검하세요.' },
-  { title: '우주 산업 보고서 공개', description: '주요 산업의 전망이 발표됐습니다. 보유 자산과 현금 비중을 확인하세요.' },
-]

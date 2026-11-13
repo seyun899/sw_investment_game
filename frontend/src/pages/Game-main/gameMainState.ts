@@ -1,4 +1,4 @@
-import type { MarketUpdate } from '../../types/game.ts'
+import type { MarketUpdate, NewsEventId } from '../../types/game.ts'
 import { createInitialGameState, gameReducer } from '../../utils/gameState.ts'
 import { gameUiReducer, initialGameUiState } from './gameUi.ts'
 import type { GameUiAction } from './gameUi.ts'
@@ -11,6 +11,7 @@ export type GameMainState = ReturnType<typeof createGameMainState>
 export type GameMainAction = GameUiAction
   | { type: 'executeTrade' }
   | { type: 'advanceMonth'; update: MarketUpdate }
+  | { type: 'selectEvent'; eventId: NewsEventId }
 
 export function gameMainReducer(state: GameMainState, action: GameMainAction): GameMainState {
   if (action.type === 'executeTrade') {
@@ -27,7 +28,7 @@ export function gameMainReducer(state: GameMainState, action: GameMainAction): G
       }),
     }
   }
-  if (action.type === 'advanceMonth') {
+  if (action.type === 'advanceMonth' || action.type === 'selectEvent') {
     const game = gameReducer(state.game, action)
     return game === state.game ? state : { ...state, game }
   }

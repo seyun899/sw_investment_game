@@ -1,5 +1,5 @@
 export type AssetCategory =
-  | '에너지' | '바이오' | '자원' | '외계 교류' | '여행' | '건설' | '보험' | '기술' | 'ETF'
+  | '에너지' | '바이오' | '자원' | '외계 교류' | '여행' | '건설' | '방산' | '엔터' | '기술' | 'ETF'
 export type AssetFilter = '전체' | AssetCategory
 export type TradeSide = 'buy' | 'sell'
 
@@ -60,9 +60,24 @@ export interface GameSummary {
 }
 
 export interface MarketEvent {
+  eventId?: NewsEventId
   title: string
   description: string
   countdown: string
+}
+
+export type NewsEventId =
+  | 'alien-visit' | 'general-ai' | 'alien-virus' | 'solar-storm' | 'new-continent'
+  | 'city-renewal' | 'lunar-mine' | 'thermal-metal' | 'recycling-microbe' | 'fusion-power' | 'rare-earth-ban'
+  | 'aurora-tourism' | 'platform-outage' | 'alien-cure'
+
+export interface NewsEvent {
+  id: NewsEventId
+  grade: 1 | 2 | 3
+  title: string
+  description: string
+  image: string
+  effects: Array<{ category: AssetCategory; rate: number }>
 }
 
 export interface MarketOverviewData {
@@ -88,6 +103,8 @@ export interface GameState {
   histories: Record<string, PricePoint[]>
   trades: GameTrade[]
   marketEvent: MarketEvent
+  pendingEventId: NewsEventId | null
+  discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
 }
 
@@ -100,4 +117,5 @@ export interface MarketUpdate {
 
 export type GameAction =
   | { type: 'executeTrade'; assetId: string | null; side: TradeSide; quantityInput: string }
+  | { type: 'selectEvent'; eventId: NewsEventId }
   | { type: 'advanceMonth'; update: MarketUpdate }

@@ -1,4 +1,5 @@
 import { assets, gameConfig, initialMarketEvent } from '../data/mockGameData.ts'
+import { newsEvents } from '../data/newsEvents.ts'
 import type { GameAction, GameState } from '../types/game.ts'
 import { validateTrade } from './gameTransactions.ts'
 
@@ -12,11 +13,17 @@ export function createInitialGameState(): GameState {
     histories: Object.fromEntries(assets.map((asset) => [asset.id, [{ month: 1, price: asset.price }]])),
     trades: [],
     marketEvent: { ...initialMarketEvent },
+    pendingEventId: null,
+    discoveredEvents: {},
     feedback: null,
   }
 }
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
+  if (action.type === 'selectEvent') {
+    if (state.currentMonth >= state.totalMonths || !newsEvents.some((event) => event.id === action.eventId)) return state
+    return { ...state, pendingEventId: state.pendingEventId === action.eventId ? null : action.eventId }
+  }
   if (action.type === 'executeTrade') {
     const result = validateTrade(state, action.assetId, action.side, action.quantityInput)
     if (!result.ok) return { ...state, feedback: { kind: 'error', message: result.message } }
@@ -72,6 +79,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       [...state.histories[asset.id], { month: update.month, price: update.prices[asset.id] }],
     ])),
     marketEvent: { ...update.event },
+    pendingEventId: null,
+    discoveredEvents: update.event.eventId && newsEvents.some((event) => event.id === update.event.eventId)
+      ? { ...state.discoveredEvents, [update.event.eventId]: state.discoveredEvents[update.event.eventId] ?? update.month }
+      : state.discoveredEvents,
     feedback: null,
   }
 }

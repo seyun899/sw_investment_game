@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { assetCategories, assetDetails } from '../src/data/mockGameData.ts'
+import { newsEvents } from '../src/data/newsEvents.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import type { GameMainAction } from '../src/pages/Game-main/gameMainState.ts'
 import { filterAssets, selectPriceHistory } from '../src/pages/Game-main/gameUi.ts'
@@ -17,6 +18,58 @@ test('원 단위 반올림은 계산값을 바꾸지 않고 손익에 음수 0�
   assert.equal(formatWon(1234.6), '₩ 1,235')
   assert.equal(formatSignedWon(-0.1), '+₩ 0')
   assert.equal(formatSignedWon(-0.5), '−₩ 1')
+})
+
+test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을 표시하며 랭킹은 4명을 렌더링한다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  try {
+    const modules = await Promise.all([
+      server.ssrLoadModule('/src/components/Game-main/GameNavigation.tsx'),
+      server.ssrLoadModule('/src/components/Game-main/NewsCard.tsx'),
+      server.ssrLoadModule('/src/components/Game-main/NewsPanel.tsx'),
+      server.ssrLoadModule('/src/components/Game-main/RankingPanel.tsx'),
+    ])
+    const [Navigation, Card, NewsPanel, RankingPanel] = modules.map((module) => module.default)
+    let state = createGameMainState()
+    const event = newsEvents[1]
+    const onSelect = () => { state = gameMainReducer(state, { type: 'selectEvent', eventId: event.id }) }
+    const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id],
+      selected: state.game.pendingEventId === event.id, finished: false, onSelect, onPreview: () => {} })
+    const nav = Navigation({ section: state.ui.section, onSelect: (section: typeof state.ui.section) => {
+      state = gameMainReducer(state, { type: 'selectSection', section })
+    } })
+    const newsButton = findElement(nav, (node) => node.type === 'button' && node.props.children === '뉴스')!
+    newsButton.props.onClick!()
+    assert.equal(state.ui.section, '뉴스')
+    assert.match(renderToStaticMarkup(nav), /업적/)
+    assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
+
+    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game, onSelectEvent: onSelect }))
+    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, 14)
+    assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
+    const select = findElement(renderCard(), (node) => node.type === 'button' && node.props.className === 'news-card-back')!
+    select.props.onClick!()
+    html = renderToStaticMarkup(renderCard())
+    assert.match(html, /발생 대기 중/)
+    assert.match(html, /\?\?\?/)
+    assert.doesNotMatch(html, /<img|범용 AI 상용화/)
+
+    state = gameMainReducer(state, { type: 'advanceMonth', update: createMockMarketUpdate(state.game)! })
+    html = renderToStaticMarkup(renderCard())
+    assert.match(html, /<img/)
+    assert.match(html, /범용 AI 상용화/)
+    assert.match(html, /2개월에 발견/)
+    assert.match(html, /카드 크게 보기/)
+    assert.doesNotMatch(html, /\?\?\?/)
+    html = renderToStaticMarkup(createElement(RankingPanel, { game: state.game }))
+    const body = html.match(/<tbody>(.*?)<\/tbody>/s)![1]
+    assert.equal((body.match(/<tr/g) ?? []).length, 4)
+    assert.match(body, /나의 투자/)
+    assert.match(body, /10,000,000/)
+    assert.doesNotMatch(html, /NaN|Infinity|undefined/)
+  } finally {
+    await server.close()
+  }
 })
 
 interface ElementProps {

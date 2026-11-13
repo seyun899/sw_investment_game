@@ -33,7 +33,7 @@ test('모든 카테고리를 순회해도 선택 종목이 필터 결과에 남�
   const selected = state.ui.selectedAssetId
   state = gameMainReducer(state, { type: 'selectCategory', category: '전체' })
   assert.equal(state.ui.selectedAssetId, selected)
-  assert.equal(filterAssets(state.ui.category, state.game.assets).length, 20)
+  assert.equal(filterAssets(state.ui.category, state.game.assets).length, catalog.length)
 })
 
 test('같은 카테고리의 선택은 유지하고 숨겨지는 선택은 첫 종목으로 변경한다', () => {
