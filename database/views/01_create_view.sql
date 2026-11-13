@@ -30,6 +30,15 @@ SELECT
     impact_data
 FROM market_events;
 
+CREATE VIEW vw_leaderboard AS
+SELECT 
+    id,
+    game_id,
+    player_name,
+    final_price,
+    annual_return
+FROM leaderboard;
+
 CREATE VIEW vw_leaderboard_game AS
 SELECT
     l.id AS leaderboard_id,
