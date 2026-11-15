@@ -19,7 +19,7 @@ CREATE TABLE assets (
     -- DECIMAL(5, 2) : 000.00 ~ 999.99까지 소수 저장 가능
     min_change_rate DECIMAL(5, 2) NOT NULL DEFAULT 0, 
     max_change_rate DECIMAL(5, 2) NOT NULL DEFAULT 0,
-    CHECK (min_change_rate <= max_change_rate)
+    CHECK (min_change_rate <= max_change_rate),
     PRIMARY KEY(id),
     UNIQUE(symbol)
 );
