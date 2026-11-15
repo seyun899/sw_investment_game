@@ -70,6 +70,9 @@ export type NewsEventId =
   | 'alien-visit' | 'general-ai' | 'alien-virus' | 'solar-storm' | 'new-continent'
   | 'city-renewal' | 'lunar-mine' | 'thermal-metal' | 'recycling-microbe' | 'fusion-power' | 'rare-earth-ban'
   | 'aurora-tourism' | 'platform-outage' | 'alien-cure'
+  | 'energy-curfew' | 'asteroid-strike' | 'currency-adoption' | 'modular-habitat' | 'defense-drill' | 'quantum-communication'
+  | 'zero-g-sports-league' | 'asteroid-deflection-test'
+  | 'alien-invasion-declaration'
 
 export interface NewsEvent {
   id: NewsEventId
