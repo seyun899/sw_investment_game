@@ -34,6 +34,19 @@ export const newsEvents: NewsEvent[] = [
     effects: [{ category: '자원', rate: 0.04 }, { category: '건설', rate: 0.04 }, { category: '에너지', rate: 0.03 }, { category: '여행', rate: 0.03 }, { category: '방산', rate: 0.03 }],
   },
   {
+    id: 'alien-invasion-declaration', grade: 1, title: '외계 문명, 지구 침공 선전포고',
+    image: new URL('../../../image_all/1_외계 문명 지구 침공 선전포고.png', import.meta.url).href,
+    description: '정체를 알 수 없는 외계 함대가 지구 궤도에 나타나 지구 연합에 항복을 요구하는 최후통첩을 보냈습니다. 각국은 방위 체계를 강화하고 우주 기지를 비상 가동하며, 지구와 외계 문명 간 교역과 외교는 급속히 얼어붙고 있습니다.',
+    effects: [
+      { category: '방산', rate: 0.05 },
+      { category: '에너지', rate: 0.04 },
+      { category: '건설', rate: 0.04 },
+      { category: '외계 교류', rate: -0.05 },
+      { category: '여행', rate: -0.04 },
+      { category: '엔터', rate: -0.04 },
+    ],
+  },
+  {
     id: 'city-renewal', grade: 2, title: '노후 도시 재건 사업 승인',
     image: new URL('../../../image_all/2_노후 도시 재건 사업 승인.png', import.meta.url).href,
     description: '노후 도시 재건 사업이 승인됐습니다. 대규모 건설 예산이 편성되어 건설 자재와 전력 수요가 증가합니다.',
@@ -122,5 +135,17 @@ export const newsEvents: NewsEvent[] = [
     image: new URL('../../../image_all/2_양자 암호 통신 성간 거리 전송 성공.png', import.meta.url).href,
     description: '양자 암호 메시지를 성간 거리에서 손실 없이 전달하는 데 성공해 차세대 통신 기술에 관심이 쏠립니다.',
     effects: [{ category: '기술', rate: 0.03 }],
+  },
+  {
+    id: 'zero-g-sports-league', grade: 2, title: '무중력 행성 간 스포츠 리그 출범',
+    image: new URL('../../../image_all/3_무중력 행성 간 스포츠 리그 출범.png', import.meta.url).href,
+    description: '각 행성 거주지를 대표하는 팀이 참가하는 무중력 스포츠 리그가 시작됩니다. 경기 중계와 관람 여행, 경기장 전력 수요가 늘어납니다.',
+    effects: [{ category: '엔터', rate: 0.02 }, { category: '여행', rate: 0.02 }, { category: '에너지', rate: 0.02 }],
+  },
+  {
+    id: 'asteroid-deflection-test', grade: 2, title: '소행성 충돌 편향 실험 성공',
+    image: new URL('../../../image_all/3_소행성 충돌 편향 실험 성공.png', import.meta.url).href,
+    description: '무인 시험선이 소행성의 궤도를 바꾸는 데 성공했습니다. 행성 방위와 우주 관측 기술의 중요성이 커집니다.',
+    effects: [{ category: '방산', rate: 0.02 }, { category: '기술', rate: 0.02 }, { category: '에너지', rate: 0.02 }],
   },
 ]
