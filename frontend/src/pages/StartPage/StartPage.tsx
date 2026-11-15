@@ -9,6 +9,10 @@ export default function StartPage({ onStart }: StartPageProps) {
   return (
     <main className="start-page">
       <div className="start-stars" aria-hidden="true" />
+      <svg className="start-chart" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+        <path className="chart-grid" d="M0 180H1440 M0 360H1440 M0 540H1440 M0 720H1440 M240 0V900 M480 0V900 M720 0V900 M960 0V900 M1200 0V900" />
+        <path className="chart-line" d="M0 655 L90 620 L175 640 L260 520 L350 560 L440 445 L520 490 L610 390 L700 425 L785 300 L875 355 L960 260 L1050 315 L1140 190 L1230 245 L1320 130 L1400 165" />
+      </svg>
       <div className="start-frame">
         <header className="start-topbar">
           <span className="start-mark"><span aria-hidden="true">✦</span> GALAXY EXCHANGE</span>
@@ -17,13 +21,12 @@ export default function StartPage({ onStart }: StartPageProps) {
 
         <section className="start-hero" aria-labelledby="start-title">
           <div className="orbit-art" aria-hidden="true">
-            <span className="orbit orbit-one" /><span className="orbit orbit-two" />
             <span className="planet"><i /></span><span className="orbit-satellite" />
             <span className="orbit-star star-a">✦</span><span className="orbit-star star-b">✧</span>
           </div>
           <div className="start-copy">
-            <p className="start-eyebrow">YOUR NEXT MOVE IS WRITTEN IN THE STARS</p>
-            <h1 id="start-title">은하를 움직이는<br /><span>투자의 시작</span></h1>
+            <p className="start-eyebrow">VIRTUAL INVESTMENT SIMULATOR</p>
+            <h1 id="start-title">GALAXY<br /><span>EXCHANGE</span></h1>
             <p className="start-description">나만의 전략으로 12개월의 우주 시장을 항해하세요.<br />기회는 별처럼 빛나고, 선택은 당신의 것입니다.</p>
             <div className="start-actions">
               <button className="start-primary" type="button" onClick={onStart}>새 게임 시작 <span aria-hidden="true">↗</span></button>

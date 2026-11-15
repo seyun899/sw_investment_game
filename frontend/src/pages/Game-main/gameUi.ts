@@ -4,9 +4,11 @@ import { QUANTITY_ERROR } from '../../utils/gameTransactions.ts'
 
 export type ChartPeriod = 3 | 6 | 'all'
 export type PortfolioTab = 'holdings' | 'history'
+export type GameSection = '주식' | '뉴스' | '랭킹' | '업적'
 
 // 화면 선택만 관리합니다. 거래·시장 상태는 별도 GameState가 소유합니다.
 export interface GameUiState {
+  section: GameSection
   selectedAssetId: string | null
   category: AssetFilter
   chartPeriod: ChartPeriod
@@ -17,6 +19,7 @@ export interface GameUiState {
 }
 
 export type GameUiAction =
+  | { type: 'selectSection'; section: GameSection }
   | { type: 'selectAsset'; assetId: string }
   | { type: 'selectCategory'; category: AssetFilter }
   | { type: 'selectPeriod'; period: ChartPeriod }
@@ -25,6 +28,7 @@ export type GameUiAction =
   | { type: 'selectPortfolioTab'; tab: PortfolioTab }
 
 export const initialGameUiState: GameUiState = {
+  section: '주식',
   selectedAssetId: initialAssets[0]?.id ?? null,
   category: '전체',
   chartPeriod: 'all',
@@ -52,6 +56,8 @@ export function normalizeQuantityInput(value: string): string | null {
 
 export function gameUiReducer(state: GameUiState, action: GameUiAction, assets: GameAsset[]): GameUiState {
   switch (action.type) {
+    case 'selectSection':
+      return { ...state, section: action.section }
     case 'selectAsset': {
       const asset = assets.find((item) => item.id === action.assetId)
       if (!asset || asset.id === state.selectedAssetId) return state

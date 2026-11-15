@@ -60,9 +60,25 @@ export interface GameSummary {
 }
 
 export interface MarketEvent {
+  eventId?: NewsEventId
   title: string
   description: string
   countdown: string
+}
+
+export type NewsEventId =
+  | 'alien-visit' | 'general-ai' | 'alien-virus' | 'solar-storm' | 'new-continent'
+  | 'city-renewal' | 'lunar-mine' | 'thermal-metal' | 'recycling-microbe' | 'fusion-power' | 'rare-earth-ban'
+  | 'aurora-tourism' | 'platform-outage' | 'alien-cure'
+  | 'energy-curfew' | 'asteroid-strike' | 'currency-adoption' | 'modular-habitat' | 'defense-drill' | 'quantum-communication'
+
+export interface NewsEvent {
+  id: NewsEventId
+  grade: 1 | 2 | 3
+  title: string
+  description: string
+  image: string
+  effects: Array<{ category: AssetCategory; rate: number }>
 }
 
 export interface MarketOverviewData {
@@ -88,6 +104,8 @@ export interface GameState {
   histories: Record<string, PricePoint[]>
   trades: GameTrade[]
   marketEvent: MarketEvent
+  pendingEventId: NewsEventId | null
+  discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
 }
 
@@ -100,4 +118,5 @@ export interface MarketUpdate {
 
 export type GameAction =
   | { type: 'executeTrade'; assetId: string | null; side: TradeSide; quantityInput: string }
+  | { type: 'selectEvent'; eventId: NewsEventId }
   | { type: 'advanceMonth'; update: MarketUpdate }

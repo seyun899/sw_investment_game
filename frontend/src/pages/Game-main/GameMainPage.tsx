@@ -1,11 +1,14 @@
 import { useReducer } from 'react'
 import AssetDetail from '../../components/Game-main/AssetDetail'
 import AssetList from '../../components/Game-main/AssetList'
+import AchievementsPanel from '../../components/Game-main/AchievementsPanel'
 import GameHeader from '../../components/Game-main/GameHeader'
+import GameNavigation from '../../components/Game-main/GameNavigation'
 import MarketOverview from '../../components/Game-main/MarketOverview'
 import NewsBanner from '../../components/Game-main/NewsBanner'
-import PixelIcon from '../../components/Game-main/PixelIcon'
+import NewsPanel from '../../components/Game-main/NewsPanel'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
+import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
 import {
   assetCategories, assetDetails,
@@ -39,9 +42,10 @@ export default function GameMainPage() {
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
         <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} />
-        <div className="game-navigation"><nav className="game-menu" aria-label="게임 메뉴">{['주식', '뉴스', '랭킹', '유저'].map((item) => <button className={`menu-button ${item === '주식' ? 'is-active' : ''}`} type="button" aria-current={item === '주식' ? 'page' : undefined} aria-disabled="true" key={item}>{item}</button>)}</nav><span className="simulation-label"><PixelIcon name="sparkle" />VIRTUAL INVESTMENT SIMULATOR</span></div>
+        <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
         <NewsBanner event={game.marketEvent} />
-        <main id="game-content" className="game-content">
+        <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
+          {ui.section === '주식' && <>
           <div className="trading-layout">
             <section className="market-panel game-panel" aria-labelledby="market-heading">
               <div className="panel-heading">
@@ -88,6 +92,10 @@ export default function GameMainPage() {
             activeTab={ui.portfolioTab}
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
+          </>}
+          {ui.section === '뉴스' && <NewsPanel game={game} onSelectEvent={(eventId) => dispatch({ type: 'selectEvent', eventId })} />}
+          {ui.section === '랭킹' && <RankingPanel game={game} />}
+          {ui.section === '업적' && <AchievementsPanel game={game} />}
         </main>
         <footer className="game-footer"><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>
       </div>
