@@ -26,9 +26,42 @@ set +a
 컨테이너 안에서 MySQL에 접속할 때 `DB_URL`의 호스트는 `localhost`가 아니라 Compose 서비스명인 `mysql`을 사용합니다.
 현재 Compose에 위 프로필과 JDBC URL을 전달하는 설정은 통합 시 추가해야 합니다.
 
-`assets`의 기본 데이터는 DB 담당자가 공급합니다. 현재 DB 브랜치의 seed SQL은 비어 있으므로
-유효한 종목이 없으면 게임 생성이 HTTP 503으로 실패합니다. 이름·코드·카테고리와 양수 초기 가격이 필요합니다.
-API는 임의의 종목 데이터를 대신 생성하지 않습니다.
+`assets`는 DB 담당자가 초기화합니다. 초기 데이터로 사용할 수 있도록 기존 프론트의 48개 종목을
+`src/main/resources/db/manual/seed-assets.sql`에 준비했습니다. 적용 전 유효한 종목이 없으면
+게임 생성은 HTTP 503으로 실패합니다. API가 실행 중 임의로 종목을 추가하지는 않습니다.
+
+## 구현 기준과 종목 초기 데이터
+
+이미 확정된 게임 규칙을 지키면서 기존 DB 스키마·권한, 프론트의 종목 데이터·화면 요구,
+기존 백엔드 구현을 우선 참고합니다. 기존 기준이 없는 API 세부 규칙은 백엔드에서 정하고 이 문서에 기록합니다.
+프론트의 시연용 가격 변동과 샘플 랭킹은 실제 게임 규칙으로 취급하지 않습니다.
+
+초기 종목의 출처는 `feature/frontend` 커밋 `68c691c`의 `frontend/src/data/stocks.ts`입니다.
+48개 종목, 10개 카테고리의 이름·symbol·카테고리·원 단위 초기 가격을 그대로 사용합니다.
+
+| 프론트 필드 | DB 컬럼 | 연결 방식 |
+|---|---|---|
+| `symbol` | `assets.symbol` | 종목을 대응시키는 고유 코드 |
+| `name` | `assets.asset_name` | 이름 그대로 사용 |
+| `category` | `assets.category` | 카테고리 그대로 사용 |
+| `price` | `assets.initial_price` | 초기 가격 그대로 사용 |
+| `id` (예: `cosmo`) | `assets.id` | DB가 숫자 ID 생성. 프론트 ID는 SQL에 저장하지 않음 |
+
+DB 초기화 담당자가 `assets`의 SELECT/INSERT 권한이 있는 계정으로 대상 DB를 지정해 수동 실행합니다.
+다음은 `backend/`에서 실행하는 예시이며 `DB_INIT_USER`를 담당 계정명으로 바꿉니다.
+런타임 애플리케이션 계정은 종목 읽기 권한만 유지합니다.
+
+```bash
+mysql --default-character-set=utf8mb4 --host=127.0.0.1 --user=DB_INIT_USER --password project_db < src/main/resources/db/manual/seed-assets.sql
+```
+
+- 같은 `symbol`이 이미 있으면 해당 행의 ID·이름·가격·변동률을 유지하고 없는 종목만 추가합니다.
+- 다시 실행해도 종목이 중복되지 않습니다. 목록 밖의 기존 종목도 삭제하지 않습니다.
+- 초기 데이터는 변경 이력을 추적할 수 있도록 출처 커밋을 고정했습니다. 이후 프론트 변경을 자동으로 덮어쓰지 않습니다.
+- `min_change_rate`와 `max_change_rate`는 신규 행에서 DB 기본값 0을 사용합니다.
+  실제 변동률 범위·이벤트 효과 정책은 월 진행 기능에서 다룹니다.
+- Spring SQL 초기화, Flyway 또는 Docker 초기화에 자동 연결하지 않았습니다. DB 담당자가 기존 초기화 흐름에 반영할 수 있는 수동 SQL입니다.
+- 공유 DB에는 이 작업에서 실행하지 않았습니다. 임시 MySQL에서 초기 데이터 적용과 게임 생성을 검증했습니다.
 
 ## POST /api/games
 
@@ -113,5 +146,6 @@ MySQL 통합 테스트까지 실행(Docker 엔진 필요):
 
 Testcontainers가 임시 MySQL 8.4를 만들고 테스트 후 정리합니다.
 로컬 또는 공유 DB에는 접속하지 않습니다. 테스트 계정은 뷰 권한만 가지며 기본 테이블 직접 접근도 차단되는지 검증합니다.
+수동 종목 SQL로 48개 종목을 넣어 게임을 생성하고, 재실행 시 기존 데이터가 보존되는지도 검증합니다.
 CI의 `backend-tests`도 MySQL 통합 테스트를 포함합니다. 테스트의 접속 정보는 일회용 DB 전용이며
 공유 DB 비밀번호가 필요하지 않습니다. 향후 공유 환경을 사용하는 CI에는 GitHub Actions Secrets로 비밀번호를 주입합니다.
