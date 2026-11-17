@@ -18,7 +18,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -30,6 +32,7 @@ import org.testcontainers.utility.MountableFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -209,6 +212,61 @@ class GameApiMySqlIT {
                 statement.execute("GRANT SELECT ON project_db.vw_assets TO 'testapp'@'%'");
             }
         }
+    }
+
+    @Test
+    void createsGameWithFrontendCatalogSeed() throws Exception {
+        try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM assets");
+            applyCatalogSeed(connection);
+            try (ResultSet row = statement.executeQuery(
+                    "SELECT COUNT(*), COUNT(DISTINCT symbol), COUNT(DISTINCT category) FROM assets")) {
+                row.next();
+                assertThat(row.getInt(1)).isEqualTo(48);
+                assertThat(row.getInt(2)).isEqualTo(48);
+                assertThat(row.getInt(3)).isEqualTo(10);
+            }
+        }
+        mockMvc.perform(post("/api/games"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assets.length()").value(48))
+                .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].name").value(contains("코스모 에너지")))
+                .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].price").value(contains(84200)))
+                .andExpect(jsonPath("$.assets[?(@.symbol == 'GX100')].price").value(contains(10207)));
+    }
+
+    @Test
+    void catalogSeedCanBeRepeatedWithoutOverwritingExistingData() throws Exception {
+        try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO assets "
+                    + "(id, symbol, asset_name, category, initial_price, min_change_rate, max_change_rate) "
+                    + "VALUES (501, 'CSME', 'DB에서 관리하는 종목', '에너지', 90000, -3, 5)");
+            applyCatalogSeed(connection);
+            applyCatalogSeed(connection);
+            try (ResultSet row = statement.executeQuery("SELECT COUNT(*) FROM assets")) {
+                row.next();
+                assertThat(row.getInt(1)).isEqualTo(50);
+            }
+            try (ResultSet row = statement.executeQuery(
+                    "SELECT id, asset_name, initial_price, min_change_rate, max_change_rate "
+                            + "FROM assets WHERE symbol = 'CSME'")) {
+                row.next();
+                assertThat(row.getInt(1)).isEqualTo(501);
+                assertThat(row.getString(2)).isEqualTo("DB에서 관리하는 종목");
+                assertThat(row.getLong(3)).isEqualTo(90000);
+                assertThat(row.getBigDecimal(4)).isEqualByComparingTo("-3");
+                assertThat(row.getBigDecimal(5)).isEqualByComparingTo("5");
+            }
+        }
+        mockMvc.perform(post("/api/games"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assets.length()").value(50))
+                .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].id").value(contains("501")))
+                .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].price").value(contains(90000)));
+    }
+
+    private static void applyCatalogSeed(Connection connection) {
+        ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/manual/seed-assets.sql"));
     }
 
     private void assertNoSavedGames() throws SQLException {
