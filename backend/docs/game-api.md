@@ -1,0 +1,117 @@
+# 게임 생성·조회 API
+
+## 실행 조건
+
+- Java 21, MySQL 8.4
+- DB 팀 `feature/db-schema`의 테이블·뷰·애플리케이션 계정이 먼저 준비되어야 합니다.
+- 현재 호환 기준은 `feature/db-schema` 커밋 `9d0755d`입니다.
+- 런타임은 `vw_games`에 SELECT/INSERT, `vw_assets`에 SELECT 권한으로 동작합니다.
+- Hibernate DDL과 Spring SQL 초기화는 끕니다. 백엔드가 팀의 스키마를 생성·수정하지 않습니다.
+- Flyway 마이그레이션은 이번 단계에서 실행하지 않습니다. DB 초기화 SQL과 관리 주체를 먼저 통일해야 합니다.
+
+기본 실행은 DB 없는 헬스체크 모드입니다. 게임 API는 `db` Spring 프로필에서만 등록됩니다.
+`backend/.env.example`을 로컬 `.env`로 복사하고 접속 정보를 채웁니다.
+`.env`는 Git에서 제외되며 Spring Boot가 자동으로 읽지 않습니다. macOS/Linux에서는 다음처럼 명시적으로 불러옵니다.
+
+```bash
+cd backend
+set -a
+source .env
+set +a
+./mvnw spring-boot:run
+```
+
+환경변수는 `SPRING_PROFILES_ACTIVE=db`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`입니다.
+기존 Compose와의 호환을 위해 사용자명·비밀번호는 `MYSQL_USER`·`MYSQL_PASSWORD`도 대체값으로 지원합니다.
+컨테이너 안에서 MySQL에 접속할 때 `DB_URL`의 호스트는 `localhost`가 아니라 Compose 서비스명인 `mysql`을 사용합니다.
+현재 Compose에 위 프로필과 JDBC URL을 전달하는 설정은 통합 시 추가해야 합니다.
+
+`assets`의 기본 데이터는 DB 담당자가 공급합니다. 현재 DB 브랜치의 seed SQL은 비어 있으므로
+유효한 종목이 없으면 게임 생성이 HTTP 503으로 실패합니다. 이름·코드·카테고리와 양수 초기 가격이 필요합니다.
+API는 임의의 종목 데이터를 대신 생성하지 않습니다.
+
+## POST /api/games
+
+요청 본문은 필요 없습니다. UUID·시드·월·현금은 서버가 생성합니다.
+본문을 보내도 초기 상태 결정에 사용하지 않습니다. 로그인·닉네임 입력은 없습니다.
+
+```bash
+curl -i -X POST http://localhost:8080/api/games
+```
+
+성공 시 HTTP 201과 `Location: /api/games/{gameId}`를 반환합니다.
+다음은 DB에 종목 한 개가 있다고 가정한 응답 예시입니다.
+
+```json
+{
+  "gameId": "00000000-0000-4000-8000-000000000001",
+  "currentMonth": 1,
+  "totalMonths": 12,
+  "initialCash": 10000000,
+  "cash": 10000000,
+  "status": "PLAYING",
+  "assets": [
+    {"id":"1","symbol":"TEST","name":"테스트 종목","category":"기술","price":10000,"changeRate":0}
+  ],
+  "positions": {},
+  "histories": {"1":[{"month":1,"price":10000}]},
+  "trades": []
+}
+```
+
+게임 생성은 트랜잭션 안에서 처리합니다. 종목 기본 가격을 게임별 상태로 복사하며
+보유분·거래는 비워두고 1월 가격 이력을 생성합니다.
+시작 가격을 시드로 변동시키거나 이벤트를 발생시키는 기능은 아직 없습니다.
+
+## GET /api/games/{gameId}
+
+```bash
+curl http://localhost:8080/api/games/00000000-0000-4000-8000-000000000001
+```
+
+저장된 게임 상태를 HTTP 200으로 반환합니다. 응답 형태는 생성 응답과 동일합니다.
+프론트는 생성 응답의 `gameId`를 보관했다가 이 API로 게임을 복원할 수 있습니다.
+
+## 저장 형식과 프론트 연동
+
+- `games.id`는 UUID의 16바이트 값이며 MySQL의 `BINARY(16)`에 저장됩니다.
+- 시드는 signed `BIGINT`이며 API 응답에 노출하지 않습니다.
+- `progress_data`에는 `schemaVersion: 1`과 응답의 초기 게임 데이터가 저장됩니다. UUID와 시드는 JSON에 중복 저장하지 않습니다.
+- 조회 시 지원하지 않는 저장 버전을 자동으로 재해석하지 않고 오류를 반환합니다.
+- 금액·가격은 원 단위 정수입니다. 변동률은 퍼센트 단위이며 초기값은 0입니다.
+- 종목 `id`는 DB 정수 ID의 문자열 표현(`"1"`)입니다. 기존 프론트의 `"cosmo"` 같은 ID와 다르므로
+  프론트의 상태·상세 설명·이벤트 데이터는 `symbol`을 이용한 대응 또는 API 어댑터가 필요합니다.
+- 탭·입력창·선택 종목·피드백은 프론트 UI 상태이며 DB에 저장하지 않습니다.
+- `marketEvent`, `pendingEventId`, `discoveredEvents`, 업적·랭킹은 이번 응답에 포함하지 않습니다.
+- 게임 생성 API의 완료 범위는 초기 상태 저장·복원입니다. 거래, 월 진행, 종료·리더보드는 후속 기능입니다.
+
+## 오류
+
+오류 본문은 `{"code":"...","message":"..."}` 형태입니다.
+
+| HTTP | code | 의미 |
+|---|---|---|
+| 400 | INVALID_GAME_ID | UUID 형식 오류 |
+| 404 | GAME_NOT_FOUND | 저장된 게임 없음 |
+| 503 | ASSET_CATALOG_UNAVAILABLE | 종목 데이터가 없거나 초기 가격 등 설정이 잘못됨 |
+| 503 | DATABASE_UNAVAILABLE | DB 접근 실패. 상세 접속 정보는 응답에 포함하지 않음 |
+| 500 | GAME_STATE_INVALID | 지원하지 않는 저장 버전 또는 빈 진행 데이터 |
+
+## 검증
+
+일반 테스트와 패키징:
+
+```bash
+./mvnw --batch-mode --no-transfer-progress verify
+```
+
+MySQL 통합 테스트까지 실행(Docker 엔진 필요):
+
+```bash
+./mvnw --batch-mode --no-transfer-progress -Pmysql-integration verify
+```
+
+Testcontainers가 임시 MySQL 8.4를 만들고 테스트 후 정리합니다.
+로컬 또는 공유 DB에는 접속하지 않습니다. 테스트 계정은 뷰 권한만 가지며 기본 테이블 직접 접근도 차단되는지 검증합니다.
+CI의 `backend-tests`도 MySQL 통합 테스트를 포함합니다. 테스트의 접속 정보는 일회용 DB 전용이며
+공유 DB 비밀번호가 필요하지 않습니다. 향후 공유 환경을 사용하는 CI에는 GitHub Actions Secrets로 비밀번호를 주입합니다.
