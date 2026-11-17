@@ -1,0 +1,36 @@
+package com.sw.investmentgame.game.api;
+
+import java.net.URI;
+import java.util.UUID;
+
+import com.sw.investmentgame.game.application.GameService;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@Profile("db")
+@RequestMapping("/api/games")
+public class GameController {
+
+    private final GameService gameService;
+
+    public GameController(GameService gameService) {
+        this.gameService = gameService;
+    }
+
+    @PostMapping
+    public ResponseEntity<GameResponse> create() {
+        GameResponse response = GameResponse.from(gameService.create());
+        return ResponseEntity.created(URI.create("/api/games/" + response.gameId())).body(response);
+    }
+
+    @GetMapping("/{gameId}")
+    public GameResponse find(@PathVariable UUID gameId) {
+        return GameResponse.from(gameService.find(gameId));
+    }
+}
