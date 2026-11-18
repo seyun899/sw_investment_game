@@ -5,12 +5,18 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sw.investmentgame.game.domain.GameFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -263,6 +269,173 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.assets.length()").value(50))
                 .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].id").value(contains("501")))
                 .andExpect(jsonPath("$.assets[?(@.symbol == 'CSME')].price").value(contains(90000)));
+    }
+
+    @Test
+    void tradesAtServerPriceAndPersistsBuyPartialSellAndFullSell() throws Exception {
+        String id = createGameId();
+        mockMvc.perform(post("/api/games/" + id + "/trades").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assetId":"1","side":"buy","quantity":2,"price":1,"cash":999999999}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cash").value(9980000))
+                .andExpect(jsonPath("$.positions['1'].quantity").value(2))
+                .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
+                .andExpect(jsonPath("$.trades[0].price").value(10000))
+                .andExpect(jsonPath("$.trades[0].totalAmount").value(20000));
+        mockMvc.perform(tradeRequest(id, "1", "sell", 1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cash").value(9990000))
+                .andExpect(jsonPath("$.positions['1'].quantity").value(1))
+                .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000));
+        String finalState = mockMvc.perform(tradeRequest(id, "1", "sell", 1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cash").value(10000000))
+                .andExpect(jsonPath("$.positions").isEmpty())
+                .andExpect(jsonPath("$.trades.length()").value(3))
+                .andExpect(jsonPath("$.trades[0].side").value("sell"))
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(get("/api/games/" + id)).andExpect(content().json(finalState));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "1.5", "1.0", "\"1\"", "true", "null", "2147483648"})
+    void rejectsInvalidJsonQuantitiesWithoutChangingGame(String quantity) throws Exception {
+        String id = createGameId();
+        String before = loadGame(id);
+        mockMvc.perform(post("/api/games/" + id + "/trades").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assetId\":\"1\",\"side\":\"buy\",\"quantity\":" + quantity + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TRADE"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,buy,1001,409,INSUFFICIENT_CASH", "1,sell,1,409,INSUFFICIENT_HOLDINGS",
+            "missing,buy,1,404,ASSET_NOT_FOUND", "1,BUY,1,400,INVALID_TRADE"})
+    void rejectedTradeRollsBack(String asset, String side, int quantity, int code, String reason) throws Exception {
+        String id = createGameId();
+        String before = loadGame(id);
+        mockMvc.perform(tradeRequest(id, asset, side, quantity)).andExpect(status().is(code))
+                .andExpect(jsonPath("$.code").value(reason));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]", "{}", "{not-json}"})
+    void rejectsMissingOrMalformedTradeBody(String body) throws Exception {
+        String id = createGameId();
+        mockMvc.perform(post("/api/games/" + id + "/trades").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TRADE"));
+    }
+
+    @Test
+    void rejectsFinishedGameAndUnknownGame() throws Exception {
+        String id = createGameId();
+        try (Connection connection = rootConnection();
+                var statement = connection.prepareStatement("UPDATE games SET progress_data = "
+                        + "JSON_SET(progress_data, '$.status', 'FINISHED') WHERE id = ?")) {
+            statement.setBytes(1, uuidBytes(UUID.fromString(id)));
+            statement.executeUpdate();
+        }
+        String before = loadGame(id);
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GAME_FINISHED"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+        mockMvc.perform(tradeRequest(UUID.randomUUID().toString(), "1", "buy", 1))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("GAME_NOT_FOUND"));
+    }
+
+    @Test
+    void tradingDoesNotChangeOtherGames() throws Exception {
+        String first = createGameId();
+        String second = createGameId();
+        String before = loadGame(second);
+        mockMvc.perform(tradeRequest(first, "1", "buy", 1)).andExpect(status().isOk());
+        assertThat(objectMapper.readTree(loadGame(second))).isEqualTo(objectMapper.readTree(before));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    void concurrentTradesCannotOverspendOrSellSameHoldingTwice(String side) throws Exception {
+        String id = createGameId();
+        if (side.equals("sell")) {
+            mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk());
+        }
+        int quantity = side.equals("buy") ? 600 : 1;
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> trade = () -> {
+                ready.countDown();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return mockMvc.perform(tradeRequest(id, "1", side, quantity)).andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(trade);
+            var second = executor.submit(trade);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+        var result = mockMvc.perform(get("/api/games/" + id)).andExpect(status().isOk());
+        if (side.equals("buy")) {
+            result.andExpect(jsonPath("$.cash").value(4000000))
+                    .andExpect(jsonPath("$.positions['1'].quantity").value(600))
+                    .andExpect(jsonPath("$.trades.length()").value(1));
+        } else {
+            result.andExpect(jsonPath("$.cash").value(10000000))
+                    .andExpect(jsonPath("$.positions").isEmpty())
+                    .andExpect(jsonPath("$.trades.length()").value(2));
+        }
+    }
+
+    @Test
+    void roundTripsFractionalAveragePriceExactly() throws Exception {
+        String id = createGameId();
+        mockMvc.perform(tradeRequest(id, "1", "buy", 2)).andExpect(status().isOk());
+        try (Connection connection = rootConnection();
+                var statement = connection.prepareStatement("UPDATE games SET progress_data = "
+                        + "JSON_SET(progress_data, '$.assets[0].price', 15000) WHERE id = ?")) {
+            statement.setBytes(1, uuidBytes(UUID.fromString(id)));
+            statement.executeUpdate();
+        }
+        String bought = mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.positions['1'].averagePrice").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        var expected = java.math.BigDecimal.valueOf(35000)
+                .divide(java.math.BigDecimal.valueOf(3), java.math.MathContext.DECIMAL128);
+        var created = objectMapper.readValue(bought, GameResponse.class).positions().get("1").averagePrice();
+        var restored = objectMapper.readValue(loadGame(id), GameResponse.class).positions().get("1").averagePrice();
+        assertThat(created).isEqualByComparingTo(expected);
+        assertThat(restored).isEqualByComparingTo(expected);
+        String sold = mockMvc.perform(tradeRequest(id, "1", "sell", 1)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(objectMapper.readValue(sold, GameResponse.class).positions().get("1").averagePrice())
+                .isEqualByComparingTo(expected);
+    }
+
+    private String createGameId() throws Exception {
+        String body = mockMvc.perform(post("/api/games")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("gameId").asText();
+    }
+
+    private String loadGame(String id) throws Exception {
+        return mockMvc.perform(get("/api/games/" + id)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder tradeRequest(
+            String id, String asset, String side, int quantity) {
+        return post("/api/games/" + id + "/trades").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assetId\":\"%s\",\"side\":\"%s\",\"quantity\":%d}".formatted(asset, side, quantity));
     }
 
     private static void applyCatalogSeed(Connection connection) {
