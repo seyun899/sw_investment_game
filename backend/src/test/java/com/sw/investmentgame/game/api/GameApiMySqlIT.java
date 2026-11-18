@@ -8,11 +8,17 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.net.InetSocketAddress;
+import java.io.IOException;
+import com.sun.net.httpserver.HttpServer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sw.investmentgame.game.domain.GameFactory;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,6 +59,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GameApiMySqlIT {
 
     private static final String APPLICATION_USER = "testapp";
+    private static final ObjectMapper ENGINE_JSON = new ObjectMapper();
+    private static final AtomicReference<String> ENGINE_MODE = new AtomicReference<>("ok");
+    private static final AtomicInteger ENGINE_CALLS = new AtomicInteger();
+    private static final AtomicReference<JsonNode> ENGINE_REQUEST = new AtomicReference<>();
+    private static final java.util.concurrent.ExecutorService ENGINE_THREADS = Executors.newVirtualThreadPerTaskExecutor();
+    private static final HttpServer ENGINE_SERVER = startEngineStub();
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
@@ -67,6 +79,7 @@ class GameApiMySqlIT {
         registry.add("DB_URL", MYSQL::getJdbcUrl);
         registry.add("DB_USERNAME", () -> APPLICATION_USER);
         registry.add("DB_PASSWORD", MYSQL::getPassword);
+        registry.add("market-engine.base-url", () -> "http://127.0.0.1:" + ENGINE_SERVER.getAddress().getPort());
     }
 
     @Autowired
@@ -76,6 +89,8 @@ class GameApiMySqlIT {
 
     @BeforeEach
     void resetDatabase() throws SQLException {
+        ENGINE_MODE.set("ok");
+        ENGINE_CALLS.set(0);
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("DELETE FROM games");
             statement.executeUpdate("DELETE FROM assets");
@@ -419,6 +434,193 @@ class GameApiMySqlIT {
                 .andReturn().getResponse().getContentAsString();
         assertThat(objectMapper.readValue(sold, GameResponse.class).positions().get("1").averagePrice())
                 .isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void advancesMonthWithSnapshotBoundsAndPreservesPortfolio() throws Exception {
+        try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET min_change_rate=10, max_change_rate=10 WHERE id=1");
+            statement.executeUpdate("UPDATE assets SET min_change_rate=-2.5, max_change_rate=-2.5 WHERE id=2");
+        }
+        String id = createGameId();
+        mockMvc.perform(tradeRequest(id, "1", "buy", 2)).andExpect(status().isOk());
+        try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET min_change_rate=20, max_change_rate=20 WHERE id=1");
+        }
+        String after = mockMvc.perform(monthRequest(id, "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2))
+                .andExpect(jsonPath("$.cash").value(9980000))
+                .andExpect(jsonPath("$.positions['1'].quantity").value(2))
+                .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
+                .andExpect(jsonPath("$.assets[0].price").value(11000))
+                .andExpect(jsonPath("$.assets[1].price").value(19500))
+                .andExpect(jsonPath("$.assets[0].changeRate").value(10))
+                .andExpect(jsonPath("$.assets[0].minChangeRate").doesNotExist())
+                .andExpect(jsonPath("$.histories['1'].length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(ENGINE_REQUEST.get().get("seed").longValue()).isEqualTo(Long.MIN_VALUE);
+        assertThat(ENGINE_REQUEST.get().get("assets").get(0).get("minChangeRate").decimalValue()).isEqualByComparingTo("10");
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MONTH_MISMATCH"));
+        assertThat(ENGINE_CALLS.get()).isEqualTo(1);
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(after));
+    }
+
+    @Test
+    void exactlyElevenAdvancesFinishGameAndSetEndTime() throws Exception {
+        String id = createGameId();
+        for (int month = 1; month <= 11; month++) {
+            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentMonth").value(month + 1));
+        }
+        mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.status").value("FINISHED"))
+                .andExpect(jsonPath("$.histories['1'].length()").value(12));
+        mockMvc.perform(monthRequest(id, "12")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GAME_FINISHED"));
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isConflict());
+        assertThat(ENGINE_CALLS.get()).isEqualTo(11);
+        try (Connection connection = rootConnection(); var statement = connection.prepareStatement("SELECT ended_at FROM games WHERE id=?")) {
+            statement.setBytes(1, uuidBytes(UUID.fromString(id)));
+            try (var row = statement.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getTimestamp(1)).isNotNull();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "13", "1.0", "1.5", "\"1\"", "null", "true", "2147483648"})
+    void rejectsInvalidMonthsWithoutEngineCall(String month) throws Exception {
+        String id = createGameId();
+        String before = loadGame(id);
+        mockMvc.perform(monthRequest(id, month)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_MONTH"));
+        assertThat(ENGINE_CALLS.get()).isZero();
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wrongMonth", "wrongVersion", "partial", "extra", "zero", "fractional", "tooLarge", "string"})
+    void invalidEngineResponseLeavesGameUnchanged(String mode) throws Exception {
+        String id = createGameId();
+        String before = loadGame(id);
+        ENGINE_MODE.set(mode);
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("INVALID_MARKET_RESPONSE"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unavailable", "timeout", "malformed"})
+    void failedEngineCallRollsBackAndCanBeRetried(String mode) throws Exception {
+        String id = createGameId();
+        String before = loadGame(id);
+        ENGINE_MODE.set(mode);
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MARKET_ENGINE_UNAVAILABLE"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(objectMapper.readTree(before));
+        ENGINE_MODE.set("ok");
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentMonth").value(2));
+    }
+
+    @Test
+    void concurrentAdvanceForSameMonthExecutesOnlyOnce() throws Exception {
+        String id = createGameId();
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> advance = () -> {
+                ready.countDown();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return mockMvc.perform(monthRequest(id, "1")).andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(advance);
+            var second = executor.submit(advance);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+        assertThat(ENGINE_CALLS.get()).isEqualTo(1);
+        mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.currentMonth").value(2))
+                .andExpect(jsonPath("$.histories['1'].length()").value(2));
+    }
+
+    @Test
+    void preservesFractionalMonthlyChangeRateAfterReload() throws Exception {
+        try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET initial_price=3, min_change_rate=33.33, max_change_rate=33.33 WHERE id=1");
+        }
+        String id = createGameId();
+        String advanced = mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assets[0].changeRate").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        var expected = java.math.BigDecimal.valueOf(100).divide(java.math.BigDecimal.valueOf(3), java.math.MathContext.DECIMAL128);
+        assertThat(objectMapper.readValue(advanced, GameResponse.class).assets().getFirst().changeRate()).isEqualByComparingTo(expected);
+        assertThat(objectMapper.readValue(loadGame(id), GameResponse.class).assets().getFirst().changeRate()).isEqualByComparingTo(expected);
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder monthRequest(String id, String month) {
+        return post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":" + month + ",\"seed\":0,\"prices\":{\"1\":1}}");
+    }
+
+    private static HttpServer startEngineStub() {
+        try {
+            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.setExecutor(ENGINE_THREADS);
+            server.createContext("/api/market/months", exchange -> {
+                try (exchange) {
+                    JsonNode input = ENGINE_JSON.readTree(exchange.getRequestBody());
+                    ENGINE_REQUEST.set(input);
+                    ENGINE_CALLS.incrementAndGet();
+                    String mode = ENGINE_MODE.get();
+                    if (mode.equals("timeout")) {
+                        try { Thread.sleep(4000); } catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
+                    }
+                    var prices = ENGINE_JSON.createObjectNode();
+                    for (JsonNode asset : input.get("assets")) {
+                        long price = asset.get("previousPrice").longValue();
+                        var factor = java.math.BigDecimal.ONE.add(asset.get("minChangeRate").decimalValue().movePointLeft(2));
+                        prices.put(asset.get("assetId").asText(), java.math.BigDecimal.valueOf(price).multiply(factor)
+                                .setScale(0, java.math.RoundingMode.HALF_UP).max(java.math.BigDecimal.ONE).longValueExact());
+                    }
+                    switch (mode) {
+                        case "partial" -> prices.remove("1");
+                        case "extra" -> prices.put("extra", 100);
+                        case "zero" -> prices.put("1", 0);
+                        case "fractional" -> prices.put("1", 1.5);
+                        case "tooLarge" -> prices.put("1", new java.math.BigInteger("9223372036854775808"));
+                        case "string" -> prices.put("1", "10000");
+                    }
+                    var output = ENGINE_JSON.createObjectNode();
+                    output.put("algorithmVersion", mode.equals("wrongVersion") ? 2 : 1);
+                    output.put("month", input.get("month").intValue() + (mode.equals("wrongMonth") ? 1 : 0));
+                    output.set("prices", prices);
+                    byte[] body = mode.equals("malformed") ? new byte[]{'{'} : ENGINE_JSON.writeValueAsBytes(output);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(mode.equals("unavailable") ? 503 : 200, body.length);
+                    exchange.getResponseBody().write(body);
+                } catch (IOException ignored) {
+                    // The timeout test intentionally closes the client connection before this stub replies.
+                }
+            });
+            server.start();
+            return server;
+        } catch (IOException exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    @AfterAll
+    static void stopEngineStub() {
+        ENGINE_SERVER.stop(0);
+        ENGINE_THREADS.shutdownNow();
     }
 
     private String createGameId() throws Exception {
