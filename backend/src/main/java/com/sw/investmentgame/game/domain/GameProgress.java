@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 public record GameProgress(
         int schemaVersion,
         int currentMonth,
@@ -56,7 +58,8 @@ public record GameProgress(
     public record Asset(String id, String symbol, String name, String category, long price, BigDecimal changeRate) {
     }
 
-    public record Position(int quantity, BigDecimal averagePrice) {
+    // MySQL JSON numeric values may round fractions to double precision.
+    public record Position(int quantity, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal averagePrice) {
     }
 
     public record PricePoint(int month, long price) {

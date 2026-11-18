@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,5 +33,10 @@ public class GameController {
     @GetMapping("/{gameId}")
     public GameResponse find(@PathVariable UUID gameId) {
         return GameResponse.from(gameService.find(gameId));
+    }
+
+    @PostMapping("/{gameId}/trades")
+    public GameResponse trade(@PathVariable UUID gameId, @RequestBody TradeRequest request) {
+        return GameResponse.from(gameService.trade(gameId, request.assetId(), request.side(), request.validatedQuantity()));
     }
 }

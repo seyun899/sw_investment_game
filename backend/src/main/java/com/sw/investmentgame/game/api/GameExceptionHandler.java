@@ -1,12 +1,14 @@
 package com.sw.investmentgame.game.api;
 
 import com.sw.investmentgame.game.application.GameException;
+import com.sw.investmentgame.game.domain.TradeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -33,6 +35,23 @@ public class GameExceptionHandler {
     public ResponseEntity<ErrorResponse> handleInvalidId() {
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("INVALID_GAME_ID", "게임 ID는 UUID 형식이어야 합니다."));
+    }
+
+    @ExceptionHandler(TradeException.class)
+    public ResponseEntity<ErrorResponse> handleTradeException(TradeException exception) {
+        HttpStatus status = switch (exception.getReason()) {
+            case INVALID_TRADE, INVALID_TRADE_AMOUNT -> HttpStatus.BAD_REQUEST;
+            case ASSET_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case INSUFFICIENT_CASH, INSUFFICIENT_HOLDINGS, GAME_FINISHED -> HttpStatus.CONFLICT;
+            case INVALID_GAME_STATE -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
+        return ResponseEntity.status(status)
+                .body(new ErrorResponse(exception.getReason().name(), exception.getMessage()));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidTradeBody() {
+        return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_TRADE", "거래 요청 JSON을 확인해 주세요."));
     }
 
     @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class})
