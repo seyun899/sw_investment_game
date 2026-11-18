@@ -17,7 +17,7 @@ public record GameResponse(
         long initialCash,
         long cash,
         GameStatus status,
-        List<GameProgress.Asset> assets,
+        List<Asset> assets,
         Map<String, Position> positions,
         Map<String, List<GameProgress.PricePoint>> histories,
         List<GameProgress.Trade> trades) {
@@ -28,10 +28,14 @@ public record GameResponse(
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
                         entry -> new Position(entry.getValue().quantity(), entry.getValue().averagePrice())));
         return new GameResponse(entity.getId(), state.currentMonth(), state.totalMonths(),
-                state.initialCash(), state.cash(), state.status(), state.assets(), positions,
+                state.initialCash(), state.cash(), state.status(), state.assets().stream()
+                        .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
                 state.histories(), state.trades());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {
+    }
+
+    public record Asset(String id, String symbol, String name, String category, long price, BigDecimal changeRate) {
     }
 }

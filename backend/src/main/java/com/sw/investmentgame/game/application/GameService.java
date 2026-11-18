@@ -6,6 +6,7 @@ import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
 import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameTrading;
+import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
@@ -18,10 +19,12 @@ public class GameService {
 
     private final GameFactory gameFactory;
     private final GamePersistence persistence;
+    private final MarketEngine marketEngine;
 
-    public GameService(GameFactory gameFactory, GamePersistence persistence) {
+    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine) {
         this.gameFactory = gameFactory;
         this.persistence = persistence;
+        this.marketEngine = marketEngine;
     }
 
     @Transactional
@@ -53,6 +56,17 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity advanceMonth(UUID id, int currentMonth) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        GameMonthly.checkCanAdvance(entity.getProgress(), currentMonth);
+        var prices = marketEngine.calculate(entity.getSeed(), currentMonth + 1, entity.getProgress().assets());
+        entity.updateProgress(GameMonthly.advance(entity.getProgress(), currentMonth, prices));
         return entity;
     }
 
