@@ -88,7 +88,11 @@ curl -i -X POST http://localhost:8080/api/games
   ],
   "positions": {},
   "histories": {"1":[{"month":1,"price":10000}]},
-  "trades": []
+  "trades": [],
+  "portfolio": {
+    "cash": 10000000, "holdingsValue": 0, "totalAssets": 10000000,
+    "returnRate": 0.00, "holdingsProfit": 0, "cashAllocation": 100.00, "holdings": []
+  }
 }
 ```
 
@@ -104,6 +108,40 @@ curl http://localhost:8080/api/games/00000000-0000-4000-8000-000000000001
 
 저장된 게임 상태를 HTTP 200으로 반환합니다. 응답 형태는 생성 응답과 동일합니다.
 프론트는 생성 응답의 `gameId`를 보관했다가 이 API로 게임을 복원할 수 있습니다.
+
+## 포트폴리오 평가
+
+게임 생성·조회·거래·월 진행의 성공 응답에는 모두 `portfolio`가 있습니다. 백엔드는 응답에 담는 게임의 현금, 보유 수량, 평균 매입가, 현재가로 평가합니다. 기존 게임도 조회할 때 같은 방식으로 계산합니다.
+
+예를 들어 10,000원에 2주를 매수하고 다음 달 가격이 11,000원이 되면 다음 값을 받습니다.
+
+```json
+{
+  "cash": 9980000,
+  "holdingsValue": 22000,
+  "totalAssets": 10002000,
+  "returnRate": 0.02,
+  "holdingsProfit": 2000,
+  "cashAllocation": 99.78,
+  "holdings": [
+    {"assetId":"1","quantity":2,"averagePrice":10000,"valuation":22000,"profit":2000,"returnRate":10.00,"allocation":0.22}
+  ]
+}
+```
+
+| 필드 | 계산 기준 |
+|---|---|
+| `cash` | 게임 응답의 `cash`와 같은 원 단위 현금 잔액 |
+| `holdingsValue`, `totalAssets` | 보유 종목 평가액의 합, 현금과 평가액을 더한 총자산 |
+| `returnRate` | (총자산 − 초기 현금) ÷ 초기 현금 × 100. 매도해 확정한 손익도 포함 |
+| `holdingsProfit` | 현재 보유 중인 종목의 원 단위 평가손익 합계 |
+| `cashAllocation` | 현금 ÷ 총자산 × 100 |
+| `holdings[]` | 게임 종목 목록 순서의 보유분. `assetId`로 종목과 연결하며 전량 매도하면 목록에서 빠짐 |
+| `holdings[].quantity`, `averagePrice` | 보유 수량과 가중 평균 매입가 |
+| `holdings[].valuation`, `profit` | 현재가 × 수량, (현재가 − 평균 매입가) × 수량 |
+| `holdings[].returnRate`, `allocation` | (현재가 − 평균 매입가) ÷ 평균 매입가 × 100, 종목 평가액 ÷ 총자산 × 100 |
+
+평균 매입가의 소수부를 유지한 채 계산하고 종목별 평가손익은 원 단위, 수익률·비중은 퍼센트 단위 소수 둘째 자리로 반올림합니다(HALF_UP). 비중은 각각 반올림하므로 합계에 0.01%p 등의 차이가 날 수 있습니다. 총자산이 0이면 비중은 0입니다. 12월 종료 응답의 `totalAssets`와 `returnRate`가 해당 게임의 최종 평가 결과입니다.
 
 ## 저장 형식과 프론트 연동
 
