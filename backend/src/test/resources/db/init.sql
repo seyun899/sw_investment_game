@@ -24,6 +24,18 @@ CREATE TABLE assets (
 CREATE VIEW vw_games AS
 SELECT id, seed, progress_data, created_at, ended_at FROM games;
 
+CREATE TABLE leaderboard (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    game_id BINARY(16) NOT NULL UNIQUE,
+    player_name VARCHAR(50) NOT NULL,
+    final_price INT NOT NULL,
+    annual_return DECIMAL(7, 2) NOT NULL,
+    FOREIGN KEY (game_id) REFERENCES games(id)
+);
+
+CREATE VIEW vw_leaderboard AS
+SELECT id, game_id, player_name, final_price, annual_return FROM leaderboard;
+
 CREATE VIEW vw_assets AS
 SELECT id, symbol, asset_name AS name, category, initial_price, min_change_rate, max_change_rate
 FROM assets;
@@ -33,3 +45,4 @@ CREATE USER 'testapp'@'%' IDENTIFIED BY 'test-password';
 GRANT SELECT, INSERT ON project_db.vw_games TO 'testapp'@'%';
 GRANT UPDATE (progress_data, ended_at) ON project_db.vw_games TO 'testapp'@'%';
 GRANT SELECT ON project_db.vw_assets TO 'testapp'@'%';
+GRANT INSERT ON project_db.vw_leaderboard TO 'testapp'@'%';
