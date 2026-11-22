@@ -120,13 +120,20 @@ public final class MarketEventCatalog {
             List<GameProgress.Asset> assets,
             Map<String, Long> basePrices,
             EventDefinition event) {
-        if (event == null || event.effects().isEmpty()) {
+        if (event == null || event.effects().isEmpty() || basePrices == null) {
             return basePrices;
+        }
+        for (GameProgress.Asset asset : assets) {
+            Long price = basePrices.get(asset.id());
+            if (price == null || price <= 0) {
+                return basePrices;
+            }
         }
         Map<String, Long> adjusted = new LinkedHashMap<>();
         for (GameProgress.Asset asset : assets) {
             long basePrice = basePrices.get(asset.id());
-            BigDecimal rate = findCategoryRate(event, asset.category());
+            boolean isPinnedRange = asset.minChangeRate().compareTo(asset.maxChangeRate()) == 0;
+            BigDecimal rate = isPinnedRange ? BigDecimal.ZERO : findCategoryRate(event, asset.category());
             if (rate.signum() == 0) {
                 adjusted.put(asset.id(), basePrice);
             } else {
