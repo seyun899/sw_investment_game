@@ -565,3 +565,12 @@ body:has(.event-preview[open]) { overflow: hidden; }
 
 .session-notice { margin: 8px 0; color: var(--muted); font-size: 13px; }
 .game-footer a { color: inherit; }
+
+.game-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 16px; }
+.game-result h2 { color: var(--yellow); font-size: 17px; }
+.game-result p, .game-result label { overflow-wrap: anywhere; }
+.game-result p { margin-block: 6px; }
+.game-result form { max-width: 100%; }
+.result-input-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+.result-input-row input { min-width: 0; max-width: 100%; border: 2px solid var(--border-light); background: var(--panel-inset); color: var(--text); padding: 6px 8px; font: inherit; }
+.game-result [role='alert'] { color: var(--down); }

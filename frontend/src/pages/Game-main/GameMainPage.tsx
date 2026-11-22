@@ -3,6 +3,7 @@ import AssetDetail from '../../components/Game-main/AssetDetail'
 import AssetList from '../../components/Game-main/AssetList'
 import AchievementsPanel from '../../components/Game-main/AchievementsPanel'
 import GameHeader from '../../components/Game-main/GameHeader'
+import GameResultPanel from '../../components/Game-main/GameResultPanel'
 import GameNavigation from '../../components/Game-main/GameNavigation'
 import MarketOverview from '../../components/Game-main/MarketOverview'
 import NewsBanner from '../../components/Game-main/NewsBanner'
@@ -23,6 +24,7 @@ import './GameMainPage.css'
 
 export default function GameMainPage({ gameId, initialGame }: { gameId: string; initialGame: GameState }) {
   const [{ game, ui }, dispatch] = useReducer(gameMainReducer, initialGame, createGameMainState)
+  const [rankingVersion, setRankingVersion] = useState(0)
   const assets = game.assets
   const selectedAsset = assets.find((asset) => asset.id === ui.selectedAssetId)
   const catalogAsset = catalog.find((asset) => asset.symbol === selectedAsset?.symbol)
@@ -91,6 +93,12 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
           : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
             {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
           </p>}
+        {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel key={gameId}
+          gameId={gameId} totalAssets={gameSummary.totalAssets} returnRate={gameSummary.returnRate}
+          onShowRanking={() => {
+            setRankingVersion(version => version + 1)
+            dispatch({ type: 'selectSection', section: '랭킹' })
+          }} />}
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
         <NewsBanner event={game.marketEvent} />
         <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
@@ -145,7 +153,7 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
           />
           </>}
           {ui.section === '뉴스' && <NewsPanel game={game} />}
-          {ui.section === '랭킹' && <RankingPanel />}
+          {ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
         </main>
         <footer className="game-footer"><a href="?">시작 화면</a><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>
