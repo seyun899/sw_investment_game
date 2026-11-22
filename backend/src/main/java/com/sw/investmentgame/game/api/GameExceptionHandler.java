@@ -2,6 +2,7 @@ package com.sw.investmentgame.game.api;
 
 import com.sw.investmentgame.game.application.GameException;
 import com.sw.investmentgame.game.domain.TradeException;
+import com.sw.investmentgame.game.domain.MonthException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -13,6 +14,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestControllerAdvice(basePackageClasses = GameController.class)
 @Profile("db")
@@ -50,8 +52,23 @@ public class GameExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidTradeBody() {
+    public ResponseEntity<ErrorResponse> handleInvalidTradeBody(HttpServletRequest request) {
+        if (request.getRequestURI().endsWith("/months/next")) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_MONTH", "월 진행 요청 JSON을 확인해 주세요."));
+        }
         return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_TRADE", "거래 요청 JSON을 확인해 주세요."));
+    }
+
+    @ExceptionHandler(MonthException.class)
+    public ResponseEntity<ErrorResponse> handleMonthException(MonthException exception) {
+        HttpStatus status = switch (exception.getReason()) {
+            case INVALID_MONTH -> HttpStatus.BAD_REQUEST;
+            case MONTH_MISMATCH, GAME_FINISHED -> HttpStatus.CONFLICT;
+            case INVALID_GAME_STATE -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case INVALID_MARKET_RESPONSE -> HttpStatus.BAD_GATEWAY;
+            case MARKET_ENGINE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+        };
+        return ResponseEntity.status(status).body(new ErrorResponse(exception.getReason().name(), exception.getMessage()));
     }
 
     @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class})

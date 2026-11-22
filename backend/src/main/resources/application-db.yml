@@ -10,3 +10,6 @@ spring:
   sql:
     init:
       mode: never
+
+market-engine:
+  base-url: ${MARKET_ENGINE_URL:http://localhost:8081}

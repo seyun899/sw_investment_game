@@ -39,11 +39,17 @@ public record GameProgress(
             if (item.id() <= 0 || item.initialPrice() <= 0
                     || item.symbol() == null || item.symbol().isBlank()
                     || item.name() == null || item.name().isBlank()
-                    || item.category() == null || item.category().isBlank()) {
+                    || item.category() == null || item.category().isBlank()
+                    || item.minChangeRate() == null || item.maxChangeRate() == null
+                    || item.minChangeRate().compareTo(BigDecimal.valueOf(-100)) < 0
+                    || item.maxChangeRate().compareTo(new BigDecimal("999.99")) > 0
+                    || item.minChangeRate().compareTo(item.maxChangeRate()) > 0
+                    || item.minChangeRate().stripTrailingZeros().scale() > 2
+                    || item.maxChangeRate().stripTrailingZeros().scale() > 2) {
                 throw new IllegalArgumentException("종목 기본 데이터가 올바르지 않습니다.");
             }
             return new Asset(Integer.toString(item.id()), item.symbol(), item.name(), item.category(),
-                    item.initialPrice(), BigDecimal.ZERO);
+                    item.initialPrice(), BigDecimal.ZERO, item.minChangeRate(), item.maxChangeRate());
         }).toList();
         Map<String, List<PricePoint>> histories = new LinkedHashMap<>();
         assets.forEach(asset -> histories.put(asset.id(),
@@ -55,7 +61,17 @@ public record GameProgress(
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of());
     }
 
-    public record Asset(String id, String symbol, String name, String category, long price, BigDecimal changeRate) {
+    public record Asset(String id, String symbol, String name, String category, long price,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal changeRate,
+            BigDecimal minChangeRate, BigDecimal maxChangeRate) {
+        public Asset {
+            minChangeRate = minChangeRate == null ? BigDecimal.ZERO : minChangeRate;
+            maxChangeRate = maxChangeRate == null ? BigDecimal.ZERO : maxChangeRate;
+        }
+
+        public Asset(String id, String symbol, String name, String category, long price, BigDecimal changeRate) {
+            this(id, symbol, name, category, price, changeRate, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
     }
 
     // MySQL JSON numeric values may round fractions to double precision.

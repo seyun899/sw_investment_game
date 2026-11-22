@@ -39,4 +39,9 @@ public class GameController {
     public GameResponse trade(@PathVariable UUID gameId, @RequestBody TradeRequest request) {
         return GameResponse.from(gameService.trade(gameId, request.assetId(), request.side(), request.validatedQuantity()));
     }
+
+    @PostMapping("/{gameId}/months/next")
+    public GameResponse advanceMonth(@PathVariable UUID gameId, @RequestBody AdvanceMonthRequest request) {
+        return GameResponse.from(gameService.advanceMonth(gameId, request.validatedMonth()));
+    }
 }

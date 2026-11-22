@@ -117,7 +117,7 @@ curl http://localhost:8080/api/games/00000000-0000-4000-8000-000000000001
 - 탭·입력창·선택 종목·피드백은 프론트 UI 상태이며 DB에 저장하지 않습니다.
 - `marketEvent`, `pendingEventId`, `discoveredEvents`, 업적·랭킹은 이번 응답에 포함하지 않습니다.
 - 게임 생성 API의 완료 범위는 초기 상태 저장·복원입니다. 매수·매도는 [trades-api.md](trades-api.md)를 따릅니다.
-  월 진행, 종료·리더보드는 후속 기능입니다.
+  월 진행 및 12월 종료는 [monthly-api.md](monthly-api.md)를 따릅니다. 닉네임·리더보드는 후속 기능입니다.
 
 ## 오류
 
