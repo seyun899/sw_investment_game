@@ -9,13 +9,13 @@ export function createGameMainState(game: GameState = createInitialGameState()) 
 
 export type GameMainState = ReturnType<typeof createGameMainState>
 export type GameMainAction = GameUiAction
-  | { type: 'tradeResult'; game?: GameState; feedback: TradeFeedback }
+  | { type: 'serverResult'; game?: GameState; feedback: TradeFeedback | null }
   | { type: 'executeTrade' }
   | { type: 'advanceMonth'; update: MarketUpdate }
   | { type: 'selectEvent'; eventId: NewsEventId }
 
 export function gameMainReducer(state: GameMainState, action: GameMainAction): GameMainState {
-  if (action.type === 'tradeResult') {
+  if (action.type === 'serverResult') {
     const game = action.game ?? state.game
     const pendingEventId = game.currentMonth === state.game.currentMonth ? state.game.pendingEventId : null
     return { ...state, game: { ...game, pendingEventId, feedback: action.feedback } }

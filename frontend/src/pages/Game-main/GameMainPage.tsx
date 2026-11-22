@@ -14,8 +14,7 @@ import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
 import type { GameState } from '../../types/game'
-import { getGameSession, submitTrade, TradeRejectedError } from '../../services/games'
-import { createMockMarketUpdate } from '../../services/mockMarket'
+import { advanceGameMonth, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
 import { getGameSummary, getMarketOverview, getPortfolioHoldings } from '../../utils/gameCalculations'
 import { getTradeEstimate } from '../../utils/gameTransactions'
 import { createGameMainState, gameMainReducer } from './gameMainState'
@@ -35,54 +34,63 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
   const history = selectPriceHistory(game.histories[ui.selectedAssetId ?? ''] ?? [], ui.chartPeriod)
   const tradePreview = getTradeEstimate(game, ui.selectedAssetId, ui.tradeSide, ui.quantityInput)
 
-  const sendingTrade = useRef(false)
-  const [trading, setTrading] = useState(false)
+  const writing = useRef(false)
+  const [pending, setPending] = useState<'trade' | 'month' | null>(null)
   const [needsRefresh, setNeedsRefresh] = useState(false)
-  const [previewingMonth, setPreviewingMonth] = useState(false)
-  const tradeBlock = needsRefresh ? '새로고침해 체결 내역을 확인한 뒤 주문해 주세요.'
-    : previewingMonth ? '미리보기에서는 거래할 수 없습니다. 새로고침하면 저장된 월로 돌아갑니다.' : undefined
+  const [monthNotice, setMonthNotice] = useState('')
+  const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
 
-  async function confirmTrade() {
-    if (sendingTrade.current || tradeBlock || !selectedAsset || ui.quantityError || tradePreview.error) return
-    sendingTrade.current = true
-    setTrading(true)
+  async function updateGame(kind: 'trade' | 'month', request: () => Promise<GameSession>, tradeMessage?: string) {
+    if (writing.current || needsRefresh) return
+    writing.current = true
+    setPending(kind)
+    setMonthNotice('')
     try {
-      const { game: updated } = await submitTrade(gameId, selectedAsset.id, ui.tradeSide, tradePreview.quantity)
-      const side = ui.tradeSide === 'buy' ? '매수' : '매도'
-      dispatch({ type: 'tradeResult', game: updated, feedback: {
-        kind: 'success', message: `${selectedAsset.name} ${tradePreview.quantity.toLocaleString('ko-KR')}주 ${side} 완료`,
-      } })
+      const { game: updated } = await request()
+      dispatch({ type: 'serverResult', game: updated, feedback: tradeMessage ? { kind: 'success', message: tradeMessage } : null })
     } catch (error) {
-      const message = error instanceof TradeRejectedError ? error.message : '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.'
-      // An interrupted POST may have committed. Fetch the state without resending the order.
+      const message = error instanceof GameActionError ? error.message : kind === 'trade'
+        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
+      const feedback = kind === 'trade' ? { kind: 'error' as const, message } : null
+      // Both POSTs may have committed before the response was lost. Recover with a GET.
       try {
         const { game: updated } = await getGameSession(gameId)
-        dispatch({ type: 'tradeResult', game: updated, feedback: { kind: 'error', message } })
+        dispatch({ type: 'serverResult', game: updated, feedback })
+        if (kind === 'month') {
+          setMonthNotice(updated.currentMonth === game.currentMonth
+            ? `${message} 현재 ${updated.currentMonth}월입니다.` : `저장된 ${updated.currentMonth}월 상태를 불러왔습니다.`)
+        }
       } catch {
         setNeedsRefresh(true)
-        dispatch({ type: 'tradeResult', feedback: { kind: 'error', message } })
+        dispatch({ type: 'serverResult', feedback })
       }
     } finally {
-      sendingTrade.current = false
-      setTrading(false)
+      writing.current = false
+      setPending(null)
     }
   }
 
+  function confirmTrade() {
+    if (!selectedAsset || ui.quantityError || tradePreview.error) return
+    const side = ui.tradeSide === 'buy' ? '매수' : '매도'
+    return updateGame('trade', () => submitTrade(gameId, selectedAsset.id, ui.tradeSide, tradePreview.quantity),
+      `${selectedAsset.name} ${tradePreview.quantity.toLocaleString('ko-KR')}주 ${side} 완료`)
+  }
+
   function advanceMonth() {
-    if (sendingTrade.current) return
-    const update = createMockMarketUpdate(game)
-    if (update) {
-      dispatch({ type: 'advanceMonth', update })
-      setPreviewingMonth(true)
-    }
+    if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths) return
+    return updateGame('month', () => advanceGameMonth(gameId, game.currentMonth))
   }
 
   return (
     <div className="game-main-page">
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
-        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={trading} />
-        <p className="session-notice">주문은 서버에 저장됩니다. 다음 달 진행은 가격 미리보기입니다.</p>
+        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED'} />
+        {needsRefresh ? <p className="session-notice" role="alert">{refreshMessage}</p>
+          : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
+            {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
+          </p>}
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
         <NewsBanner event={game.marketEvent} />
         <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
@@ -121,8 +129,8 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
                 feedback={game.feedback}
                 onSelectSide={(side) => dispatch({ type: 'selectTradeSide', side })}
                 onQuantityChange={(value) => dispatch({ type: 'setQuantity', value })}
-                busy={trading}
-                blocked={tradeBlock}
+                busy={pending === 'trade'}
+                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : undefined}
                 onConfirm={confirmTrade}
               />
             </div>
@@ -136,7 +144,7 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}
-          {ui.section === '뉴스' && <NewsPanel game={game} onSelectEvent={(eventId) => dispatch({ type: 'selectEvent', eventId })} />}
+          {ui.section === '뉴스' && <NewsPanel game={game} />}
           {ui.section === '랭킹' && <RankingPanel />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
         </main>

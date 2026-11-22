@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getGameSession, MissingGameError, submitTrade, TradeRejectedError } from '../src/services/games.ts'
+import { advanceGameMonth, GameActionError, getGameSession, MissingGameError, submitTrade } from '../src/services/games.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { getGameSummary, getPortfolioHoldings } from '../src/utils/gameCalculations.ts'
 
@@ -61,7 +61,7 @@ test('주문에는 서버 종목 ID·방향·정수 수량만 보내고 반환�
     assert.equal(new Headers(options.headers).get('Content-Type'), 'application/json')
     assert.deepEqual(JSON.parse(String(options.body)), { assetId: '78', side, quantity: 2 })
     const state = createGameMainState({ ...session.game, cash: 0, trades: [], pendingEventId: 'general-ai' })
-    const next = gameMainReducer(state, { type: 'tradeResult', game: session.game, feedback: { kind: 'success', message: '체결' } })
+    const next = gameMainReducer(state, { type: 'serverResult', game: session.game, feedback: { kind: 'success', message: '체결' } })
     assert.equal(next.game.cash, snapshot.cash)
     assert.deepEqual(next.game.trades, snapshot.trades)
     assert.deepEqual(next.game.portfolio, snapshot.portfolio)
@@ -72,8 +72,36 @@ test('주문에는 서버 종목 ID·방향·정수 수량만 보내고 반환�
 
 test('서버 거절 사유를 보존하고 응답이 유실돼도 주문을 반복 전송하지 않는다', async context => {
   const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ message: '잔액이 부족합니다.' }, { status: 409 }))
-  await assert.rejects(submitTrade(id, '78', 'buy', 2), error => error instanceof TradeRejectedError && error.message === '잔액이 부족합니다.')
+  await assert.rejects(submitTrade(id, '78', 'buy', 2), error => error instanceof GameActionError && error.message === '잔액이 부족합니다.')
   fetch.mock.mockImplementation(async () => { throw new TypeError('Failed to fetch') })
   await assert.rejects(submitTrade(id, '78', 'sell', 1), TypeError)
   assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('월 진행은 현재 월만 보내고 응답의 가격 이력·포트폴리오·발견한 뉴스로 갱신한다', async context => {
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json(snapshot))
+  const { game } = await advanceGameMonth(id, 2)
+  const [url, options] = fetch.mock.calls[0].arguments as unknown as [string, RequestInit]
+  assert.equal(url, `/api/games/${id}/months/next`)
+  assert.equal(options.method, 'POST')
+  assert.deepEqual(JSON.parse(String(options.body)), { currentMonth: 2 })
+  const state = createGameMainState({ ...game, currentMonth: 2, pendingEventId: 'general-ai' })
+  const next = gameMainReducer(state, { type: 'serverResult', game, feedback: null })
+  assert.equal(next.game.currentMonth, 3)
+  assert.deepEqual(next.game.histories, snapshot.histories)
+  assert.deepEqual(next.game.portfolio, snapshot.portfolio)
+  assert.equal(next.game.discoveredEvents['alien-visit'], 2)
+  assert.equal(next.game.pendingEventId, null)
+  assert.equal(next.ui, state.ui)
+})
+
+test('월 불일치와 엔진 오류는 원인을 전달하고 잘못된 월 응답도 재전송하지 않는다', async context => {
+  const conflict = { code: 'MONTH_MISMATCH', message: '이미 월이 변경되었습니다.' }
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json(conflict, { status: 409 }))
+  await assert.rejects(advanceGameMonth(id, 2), e => e instanceof GameActionError && e.message === conflict.message)
+  fetch.mock.mockImplementation(async () => Response.json({ code: 'MARKET_ENGINE_UNAVAILABLE', message: '가격 계산 실패' }, { status: 503 }))
+  await assert.rejects(advanceGameMonth(id, 2), /가격 계산 실패/)
+  fetch.mock.mockImplementation(async () => Response.json(snapshot))
+  await assert.rejects(advanceGameMonth(id, 1), /진행된 월/)
+  assert.equal(fetch.mock.callCount(), 3)
 })

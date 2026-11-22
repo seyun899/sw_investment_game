@@ -37,20 +37,34 @@ export async function getGameSession(id?: string, signal?: AbortSignal) {
   return readGameResponse(response, id)
 }
 
-export class TradeRejectedError extends Error {}
+export class GameActionError extends Error {}
 
-export async function submitTrade(gameId: string, assetId: string, side: TradeSide, quantity: number) {
+export function submitTrade(gameId: string, assetId: string, side: TradeSide, quantity: number) {
+  return postGameAction(gameId, 'trades', { assetId, side, quantity })
+}
+
+export async function advanceGameMonth(gameId: string, currentMonth: number) {
+  const session = await postGameAction(gameId, 'months/next', { currentMonth })
+  if (session.game.currentMonth !== currentMonth + 1) throw new Error('진행된 월을 확인해 주세요.')
+  return session
+}
+
+async function postGameAction(gameId: string, path: 'trades' | 'months/next', body: object) {
   if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
-  const response = await fetch(`/api/games/${gameId}/trades`, {
+  const response = await fetch(`/api/games/${gameId}/${path}`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ assetId, side, quantity }),
+    body: JSON.stringify(body),
   })
-  if (response.status >= 400 && response.status < 500) {
+  if (!response.ok) {
     const error = await response.json().catch(() => null)
-    throw new TradeRejectedError(typeof error?.message === 'string' ? error.message : '주문이 거절됐습니다.')
+    const engineFailed = error?.code === 'MARKET_ENGINE_UNAVAILABLE' || error?.code === 'INVALID_MARKET_RESPONSE'
+    if ((response.status >= 400 && response.status < 500) || engineFailed) {
+      const fallback = path === 'trades' ? '주문이 거절됐습니다.' : '다음 달로 진행할 수 없습니다.'
+      throw new GameActionError(typeof error?.message === 'string' ? error.message : fallback)
+    }
+    throw new Error('게임 요청의 결과를 확인할 수 없습니다.')
   }
-  if (!response.ok) throw new Error('주문 결과를 확인할 수 없습니다.')
   return readGameResponse(response, gameId)
 }
 

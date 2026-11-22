@@ -20,7 +20,7 @@ test('원 단위 반올림은 계산값을 바꾸지 않고 손익에 음수 0�
   assert.equal(formatSignedWon(-0.5), '−₩ 1')
 })
 
-test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을 표시한다', async () => {
+test('뉴스 도감은 미발견 카드를 가리고 서버에 기록된 이벤트를 공개한다', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
     const modules = await Promise.all([
@@ -31,9 +31,7 @@ test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을
     const [Navigation, Card, NewsPanel] = modules.map((module) => module.default)
     let state = createGameMainState()
     const event = newsEvents[1]
-    const onSelect = () => { state = gameMainReducer(state, { type: 'selectEvent', eventId: event.id }) }
-    const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id],
-      selected: state.game.pendingEventId === event.id, finished: false, onSelect, onPreview: () => {} })
+    const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id], onPreview: () => {} })
     const nav = Navigation({ section: state.ui.section, onSelect: (section: typeof state.ui.section) => {
       state = gameMainReducer(state, { type: 'selectSection', section })
     } })
@@ -43,17 +41,12 @@ test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을
     assert.match(renderToStaticMarkup(nav), /업적/)
     assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
 
-    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game, onSelectEvent: onSelect }))
+    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game }))
     assert.equal((html.match(/class="news-card-back"/g) ?? []).length, newsEvents.length)
     assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
-    const select = findElement(renderCard(), (node) => node.type === 'button' && node.props.className === 'news-card-back')!
-    select.props.onClick!()
-    html = renderToStaticMarkup(renderCard())
-    assert.match(html, /발생 대기 중/)
-    assert.match(html, /\?\?\?/)
-    assert.doesNotMatch(html, /<img|범용 AI 상용화/)
-
-    state = gameMainReducer(state, { type: 'advanceMonth', update: createMockMarketUpdate(state.game)! })
+    assert.doesNotMatch(html, /다음 달 이벤트로 선택|발생 대기 중/)
+    const updated = { ...state.game, currentMonth: 2, discoveredEvents: { [event.id]: 2 } }
+    state = gameMainReducer(state, { type: 'serverResult', game: updated, feedback: null })
     html = renderToStaticMarkup(renderCard())
     assert.match(html, /<img/)
     assert.match(html, /범용 AI 상용화/)
