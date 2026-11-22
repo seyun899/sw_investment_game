@@ -7,6 +7,8 @@ on:
       - 'feature/be-*'
     paths:
       - 'backend/**'
+      - 'market-engine/**'
+      - 'compose.market-engine.yml'
       - '.github/workflows/backend-tests.yml'
   pull_request:
     branches:
@@ -45,6 +47,12 @@ jobs:
           cache-dependency-path: |
             backend/pom.xml
             backend/.mvn/wrapper/maven-wrapper.properties
+            market-engine/pom.xml
+            market-engine/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Test and package market engine
+        working-directory: market-engine
+        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true verify
 
       - name: Test and package backend
-        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true verify
+        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true -Pmysql-integration verify
