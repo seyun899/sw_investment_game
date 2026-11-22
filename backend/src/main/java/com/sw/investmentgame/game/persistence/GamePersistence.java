@@ -39,7 +39,7 @@ public class GamePersistence {
 
         List<Row> rows = jdbc.query("""
                 SELECT player_name, final_price, annual_return
-                FROM vw_leaderboard
+                FROM vw_leaderboard_game
                 ORDER BY annual_return DESC, final_price DESC
                 """, (rs, rowNum) -> new Row(
                 rs.getString("player_name"),
