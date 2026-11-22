@@ -60,16 +60,20 @@ function App() {
     return () => controller.abort()
   }, [requestedId])
 
+  async function createGame() {
+    const next = await getGameSession()
+    window.history.replaceState(null, '', gameUrl(next.gameId))
+    rememberGame(next.gameId)
+    setSession(next)
+  }
+
   async function startGame() {
     if (busy || creating.current) return
     creating.current = true
     setBusy('create')
     setError('')
     try {
-      const session = await getGameSession()
-      window.history.replaceState(null, '', gameUrl(session.gameId))
-      rememberGame(session.gameId)
-      setSession(session)
+      await createGame()
     } catch {
       creating.current = false
       setBusy(null)
@@ -77,7 +81,7 @@ function App() {
     }
   }
 
-  return session ? <GameMainPage gameId={session.gameId} initialGame={session.game} /> : <StartPage onStart={startGame} busy={busy} error={error}
+  return session ? <GameMainPage key={session.gameId} gameId={session.gameId} initialGame={session.game} onNewGame={createGame} /> : <StartPage onStart={startGame} busy={busy} error={error}
     onResume={resumeId === null ? undefined : () => window.location.assign(gameUrl(resumeId))} />
 }
 

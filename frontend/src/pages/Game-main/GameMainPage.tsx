@@ -22,7 +22,13 @@ import { createGameMainState, gameMainReducer } from './gameMainState'
 import { filterAssets, selectPriceHistory } from './gameUi'
 import './GameMainPage.css'
 
-export default function GameMainPage({ gameId, initialGame }: { gameId: string; initialGame: GameState }) {
+interface Props {
+  gameId: string
+  initialGame: GameState
+  onNewGame: () => Promise<void>
+}
+
+export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) {
   const [{ game, ui }, dispatch] = useReducer(gameMainReducer, initialGame, createGameMainState)
   const [rankingVersion, setRankingVersion] = useState(0)
   const assets = game.assets
@@ -93,7 +99,7 @@ export default function GameMainPage({ gameId, initialGame }: { gameId: string; 
           : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
             {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
           </p>}
-        {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel key={gameId}
+        {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel onNewGame={onNewGame}
           gameId={gameId} totalAssets={gameSummary.totalAssets} returnRate={gameSummary.returnRate}
           onShowRanking={() => {
             setRankingVersion(version => version + 1)

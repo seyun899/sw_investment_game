@@ -8,24 +8,25 @@ interface Props {
   totalAssets: number
   returnRate: number
   onShowRanking: () => void
+  onNewGame: () => Promise<void>
 }
 
-export default function GameResultPanel({ gameId, totalAssets, returnRate, onShowRanking }: Props) {
+export default function GameResultPanel({ gameId, totalAssets, returnRate, onShowRanking, onNewGame }: Props) {
   const storageKey = `galaxy-exchange.result.${gameId}`
   const [submitted, setSubmitted] = useState(() => {
     try { return localStorage.getItem(storageKey) === 'submitted' } catch { return false }
   })
   const [nickname, setNickname] = useState('')
   const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<'submit' | 'create' | null>(null)
   const [receipt, setReceipt] = useState<GameResult | null>(null)
-  const sending = useRef(false)
+  const working = useRef(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (sending.current || submitted) return
-    sending.current = true
-    setPending(true)
+    if (working.current || submitted) return
+    working.current = true
+    setPending('submit')
     setError('')
     try {
       const result = await submitGameResult(gameId, nickname)
@@ -38,8 +39,23 @@ export default function GameResultPanel({ gameId, totalAssets, returnRate, onSho
     } catch (cause) {
       setError(cause instanceof GameActionError ? cause.message : '제출 여부를 확인하지 못했습니다. 같은 닉네임으로 다시 시도해 주세요.')
     } finally {
-      sending.current = false
-      setPending(false)
+      working.current = false
+      setPending(null)
+    }
+  }
+
+  async function startNewGame() {
+    if (working.current) return
+    working.current = true
+    setPending('create')
+    setError('')
+    try {
+      await onNewGame()
+    } catch {
+      setError('새 게임을 시작하지 못했습니다. 다시 시도해 주세요.')
+    } finally {
+      working.current = false
+      setPending(null)
     }
   }
 
@@ -56,13 +72,16 @@ export default function GameResultPanel({ gameId, totalAssets, returnRate, onSho
       </div> : <form onSubmit={submit}>
         <label htmlFor="result-nickname">랭킹에 표시할 닉네임 (1~50자)</label>
         <div className="result-input-row">
-          <input id="result-nickname" value={nickname} autoComplete="nickname" disabled={pending}
+          <input id="result-nickname" value={nickname} autoComplete="nickname" disabled={pending !== null}
             aria-describedby={error ? 'result-error' : undefined}
             onChange={event => { setNickname(event.target.value); setError('') }} />
-          <button className="filter-button" type="submit" disabled={pending}>{pending ? '제출 중…' : '랭킹에 등록'}</button>
+          <button className="filter-button" type="submit" disabled={pending !== null}>{pending === 'submit' ? '제출 중…' : '랭킹에 등록'}</button>
         </div>
-        {error && <p id="result-error" role="alert">{error}</p>}
       </form>}
+      <button className="filter-button" type="button" disabled={pending !== null} onClick={startNewGame}>
+        {pending === 'create' ? '새 게임 시작 중…' : '새 게임 시작'}
+      </button>
+      {error && <p id="result-error" role="alert">{error}</p>}
     </section>
   )
 }
