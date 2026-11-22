@@ -161,14 +161,11 @@
 .start-footer i { display: inline-block; width: 5px; height: 5px; background: var(--cyan); margin: 0 7px 2px; }
 
 .leaderboard-backdrop { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 20px; background: #030615d9; }
-.leaderboard-dialog { position: relative; width: min(420px, 100%); padding: 34px; background: var(--panel-bg); border: 3px solid var(--border-light); box-shadow: 8px 8px 0 #050817; text-align: center; }
+.leaderboard-dialog { position: relative; width: min(580px, 100%); min-width: 0; max-height: 90svh; overflow: auto; padding: 24px; background: var(--panel-bg); border: 3px solid var(--border-light); box-shadow: 8px 8px 0 #050817; text-align: center; }
 .dialog-close { position: absolute; right: 12px; top: 8px; border: 0; background: transparent; color: var(--muted); font-size: 26px; cursor: pointer; }
 .dialog-kicker { color: var(--cyan); font-size: 9px; letter-spacing: 2px; }
+.leaderboard-dialog .ranking-table-scroll { margin-block: 20px; max-height: 50svh; }
 .leaderboard-dialog h2 { margin-top: 8px; font-size: 25px; }
-.leaderboard-empty { margin: 28px 0; padding: 27px 10px; background: var(--panel-inset); border: 2px solid var(--border-muted); }
-.leaderboard-empty > span { display: block; color: var(--yellow); font-size: 28px; margin-bottom: 10px; }
-.leaderboard-empty strong { font-size: 13px; }
-.leaderboard-empty p { color: var(--muted); font-size: 11px; line-height: 1.9; margin-top: 9px; }
 .dialog-start { width: 100%; border-color: #fff0a0; background: var(--yellow); color: #181320; box-shadow: 4px 4px 0 #8f761c; }
 
 @media (max-width: 760px) {

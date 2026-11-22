@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Leaderboard from '../../components/Leaderboard'
 import './StartPage.css'
 
 type StartPageProps = { onStart: () => void }
@@ -48,7 +49,7 @@ export default function StartPage({ onStart }: StartPageProps) {
         <section className="leaderboard-dialog" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
           <button className="dialog-close" type="button" aria-label="닫기" onClick={() => setShowLeaderboard(false)}>×</button>
           <span className="dialog-kicker">GALAXY EXCHANGE</span><h2 id="leaderboard-title">리더보드</h2>
-          <div className="leaderboard-empty"><span aria-hidden="true">✦</span><strong>아직 등록된 기록이 없습니다</strong><p>첫 번째 게임을 완료하고<br />은하의 투자 기록을 남겨보세요.</p></div>
+          <Leaderboard />
           <button className="dialog-start" type="button" onClick={() => { setShowLeaderboard(false); onStart() }}>게임 시작하기</button>
         </section>
       </div>}

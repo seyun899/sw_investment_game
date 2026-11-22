@@ -20,16 +20,15 @@ test('원 단위 반올림은 계산값을 바꾸지 않고 손익에 음수 0�
   assert.equal(formatSignedWon(-0.5), '−₩ 1')
 })
 
-test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을 표시하며 랭킹은 4명을 렌더링한다', async () => {
+test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을 표시한다', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
     const modules = await Promise.all([
       server.ssrLoadModule('/src/components/Game-main/GameNavigation.tsx'),
       server.ssrLoadModule('/src/components/Game-main/NewsCard.tsx'),
       server.ssrLoadModule('/src/components/Game-main/NewsPanel.tsx'),
-      server.ssrLoadModule('/src/components/Game-main/RankingPanel.tsx'),
     ])
-    const [Navigation, Card, NewsPanel, RankingPanel] = modules.map((module) => module.default)
+    const [Navigation, Card, NewsPanel] = modules.map((module) => module.default)
     let state = createGameMainState()
     const event = newsEvents[1]
     const onSelect = () => { state = gameMainReducer(state, { type: 'selectEvent', eventId: event.id }) }
@@ -61,12 +60,6 @@ test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을
     assert.match(html, /2개월에 발견/)
     assert.match(html, /카드 크게 보기/)
     assert.doesNotMatch(html, /\?\?\?/)
-    html = renderToStaticMarkup(createElement(RankingPanel, { game: state.game }))
-    const body = html.match(/<tbody>(.*?)<\/tbody>/s)![1]
-    assert.equal((body.match(/<tr/g) ?? []).length, 4)
-    assert.match(body, /나의 투자/)
-    assert.match(body, /10,000,000/)
-    assert.doesNotMatch(html, /NaN|Infinity|undefined/)
   } finally {
     await server.close()
   }

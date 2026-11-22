@@ -5,7 +5,7 @@ import { assets, assetCategories, assetDetails } from '../src/data/mockGameData.
 import { newsEvents } from '../src/data/newsEvents.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { createMockMarketUpdate } from '../src/services/mockMarket.ts'
-import { getAchievements, getRankings } from '../src/utils/gameProgress.ts'
+import { getAchievements } from '../src/utils/gameProgress.ts'
 import { createInitialGameState, gameReducer } from '../src/utils/gameState.ts'
 
 test('방산·엔터 종목에 상세 데이터가 있고 뉴스 이벤트의 ID·등급·대상이 유효하다', () => {
@@ -78,36 +78,6 @@ test('선택 변경·취소·자동 발생·재발생과 잘못된 월 응답에
   assert.deepEqual(game.discoveredEvents, { 'alien-visit': 2, 'alien-cure': 4 })
   while (game.currentMonth < game.totalMonths) game = gameReducer(game, { type: 'advanceMonth', update: createMockMarketUpdate(game)! })
   assert.equal(gameReducer(game, { type: 'selectEvent', eventId: 'general-ai' }), game)
-})
-
-test('4인 랭킹은 현금·최신 보유 평가액·총손익을 계산하고 실제 내 자산에 따라 재정렬된다', () => {
-  let game = createInitialGameState()
-  const initial = getRankings(game)
-  assert.equal(initial.length, 4)
-  assert.equal(initial.filter((entry) => entry.isMe).length, 1)
-  assert.deepEqual(initial.map((entry) => entry.rank), [1, 2, 3, 4])
-  const higherTotals = initial.filter((entry) => entry.totalAssets > game.cash)
-  assert.equal(initial.find((entry) => entry.isMe)!.rank, higherTotals.length + 1)
-  assert.ok(initial.every((entry) => entry.cash + entry.holdingsValue === entry.totalAssets))
-  game = gameReducer(game, { type: 'executeTrade', assetId: 'cosmo', side: 'buy', quantityInput: '10' })
-  let me = getRankings(game).find((entry) => entry.isMe)!
-  assert.equal(me.cash, 9_158_000)
-  assert.equal(me.holdingsValue, 842_000)
-  assert.equal(me.returnRate, 0)
-  game = gameReducer(game, { type: 'advanceMonth', update: createMockMarketUpdate(game)! })
-  const updated = getRankings(game)
-  me = updated.find((entry) => entry.isMe)!
-  assert.equal(me.holdingsValue, game.assets[0].price * 10)
-  assert.equal(me.profit, me.totalAssets - game.initialCash)
-  assert.equal(me.returnRate, me.profit / game.initialCash * 100)
-  assert.notEqual(updated.find((entry) => entry.id === 'luna')!.totalAssets,
-    initial.find((entry) => entry.id === 'luna')!.totalAssets)
-  assert.ok(updated.every((entry, index) => index === 0 || updated[index - 1].totalAssets >= entry.totalAssets))
-  assert.equal(getRankings({ ...createInitialGameState(), cash: 15_000_000 })[0].isMe, true)
-  assert.equal(getRankings({ ...createInitialGameState(), cash: 1_000_000 }).at(-1)!.isMe, true)
-  const tied = getRankings({ ...createInitialGameState(), cash: initial[0].totalAssets })
-  assert.deepEqual(tied.slice(0, 2).map((entry) => entry.rank), [1, 1])
-  assert.equal(tied[2].rank, 3)
 })
 
 test('탭을 전환해도 거래·선택·공개 기록이 유지되며 업적은 실제 성공한 행동으로 달성한다', () => {

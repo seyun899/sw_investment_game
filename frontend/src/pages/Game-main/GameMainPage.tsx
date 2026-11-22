@@ -94,7 +94,7 @@ export default function GameMainPage() {
           />
           </>}
           {ui.section === '뉴스' && <NewsPanel game={game} onSelectEvent={(eventId) => dispatch({ type: 'selectEvent', eventId })} />}
-          {ui.section === '랭킹' && <RankingPanel game={game} />}
+          {ui.section === '랭킹' && <RankingPanel />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
         </main>
         <footer className="game-footer"><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>

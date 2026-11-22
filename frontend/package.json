@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test:game-ui": "node --experimental-strip-types --test tests/game-ui.test.ts",
-    "test:game": "node --experimental-strip-types --test tests/game-state.test.ts tests/mock-market.test.ts tests/game-ui.test.ts tests/game-render.test.ts tests/news-ranking.test.ts",
+    "test:game": "node --experimental-strip-types --test tests/game-state.test.ts tests/mock-market.test.ts tests/game-ui.test.ts tests/game-render.test.ts tests/news-ranking.test.ts tests/leaderboard.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
