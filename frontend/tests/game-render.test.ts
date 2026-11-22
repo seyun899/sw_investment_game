@@ -126,7 +126,7 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     }
 
     await context.test('초기 전체 화면은 현금과 빈 포트폴리오·실제 가격 기록 1개를 표시한다', () => {
-      const html = renderToStaticMarkup(createElement(Page))
+      const html = renderToStaticMarkup(createElement(Page, { initialGame: state.game }))
       assert.match(html, /10,000,000/)
       assert.match(html, /아직 보유한 자산이 없습니다/)
       assert.match(html, /월 진행 후 가격 이력이 쌓입니다/)

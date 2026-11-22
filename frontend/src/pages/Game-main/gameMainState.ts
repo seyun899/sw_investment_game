@@ -1,10 +1,10 @@
-import type { MarketUpdate, NewsEventId } from '../../types/game.ts'
+import type { GameState, MarketUpdate, NewsEventId } from '../../types/game.ts'
 import { createInitialGameState, gameReducer } from '../../utils/gameState.ts'
 import { gameUiReducer, initialGameUiState } from './gameUi.ts'
 import type { GameUiAction } from './gameUi.ts'
 
-export function createGameMainState() {
-  return { game: createInitialGameState(), ui: { ...initialGameUiState } }
+export function createGameMainState(game: GameState = createInitialGameState()) {
+  return { game, ui: { ...initialGameUiState, selectedAssetId: game.assets.at(0)?.id ?? null } }
 }
 
 export type GameMainState = ReturnType<typeof createGameMainState>

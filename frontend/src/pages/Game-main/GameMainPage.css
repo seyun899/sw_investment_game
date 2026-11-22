@@ -571,3 +571,6 @@ body:has(.event-preview[open]) { overflow: hidden; }
   .portfolio-totals dd { font-size: 15px; }
   .trade-note { font-size: 8px; }
 }
+
+.session-notice { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.game-footer a { color: inherit; }

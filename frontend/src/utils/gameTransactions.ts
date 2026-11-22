@@ -8,6 +8,7 @@ export type TradeValidation =
   | { ok: false; message: string }
 
 export function validateTrade(game: GameState, assetId: string | null, side: TradeSide, quantityInput: string): TradeValidation {
+  if (game.status === 'FINISHED') return { ok: false, message: '종료된 게임에서는 거래할 수 없습니다.' }
   const asset = game.assets.find((item) => item.id === assetId)
   if (!asset) return { ok: false, message: '거래할 종목을 먼저 선택해 주세요.' }
   if (!Number.isSafeInteger(asset.price) || asset.price <= 0) {

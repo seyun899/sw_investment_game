@@ -2,9 +2,14 @@ import { useState } from 'react'
 import Leaderboard from '../../components/Leaderboard'
 import './StartPage.css'
 
-type StartPageProps = { onStart: () => void }
+type StartPageProps = {
+  onStart: () => void
+  onResume?: () => void
+  busy: 'create' | 'load' | null
+  error: string
+}
 
-export default function StartPage({ onStart }: StartPageProps) {
+export default function StartPage({ onStart, onResume, busy, error }: StartPageProps) {
   const [showLeaderboard, setShowLeaderboard] = useState(false)
 
   return (
@@ -30,9 +35,12 @@ export default function StartPage({ onStart }: StartPageProps) {
             <h1 id="start-title">GALAXY<br /><span>EXCHANGE</span></h1>
             <p className="start-description">나만의 전략으로 12개월의 우주 시장을 항해하세요.<br />기회는 별처럼 빛나고, 선택은 당신의 것입니다.</p>
             <div className="start-actions">
-              <button className="start-primary" type="button" onClick={onStart}>새 게임 시작 <span aria-hidden="true">↗</span></button>
+              <button className="start-primary" type="button" disabled={Boolean(busy)} onClick={onStart}>새 게임 시작 <span aria-hidden="true">↗</span></button>
+              {onResume && <button className="start-secondary" type="button" disabled={Boolean(busy)} onClick={onResume}>이어하기</button>}
               <button className="start-secondary" type="button" onClick={() => setShowLeaderboard(true)}><span aria-hidden="true">▤</span> 리더보드</button>
             </div>
+            {busy && <p role="status">{busy === 'create' ? '게임을 생성하는 중입니다.' : '게임을 불러오는 중입니다.'}</p>}
+            {error && <p role="alert">{error}</p>}
             <div className="start-meta"><span><b>₩</b> 시작 자금 <strong>1,000만 원</strong></span><i /><span>12개월 시뮬레이션</span></div>
           </div>
         </section>
@@ -50,7 +58,7 @@ export default function StartPage({ onStart }: StartPageProps) {
           <button className="dialog-close" type="button" aria-label="닫기" onClick={() => setShowLeaderboard(false)}>×</button>
           <span className="dialog-kicker">GALAXY EXCHANGE</span><h2 id="leaderboard-title">리더보드</h2>
           <Leaderboard />
-          <button className="dialog-start" type="button" onClick={() => { setShowLeaderboard(false); onStart() }}>게임 시작하기</button>
+          <button className="dialog-start" type="button" disabled={Boolean(busy)} onClick={() => { setShowLeaderboard(false); onStart() }}>게임 시작하기</button>
         </section>
       </div>}
     </main>

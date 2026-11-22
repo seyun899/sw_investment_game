@@ -1,6 +1,7 @@
 import type { GameState, GameSummary, MarketOverviewData, PortfolioHolding, TradeSide } from '../types/game.ts'
 
 export function getPortfolioHoldings(game: GameState): PortfolioHolding[] {
+  if (game.portfolio) return game.portfolio.holdings
   const values = game.assets.flatMap((asset) => {
     const position = game.positions[asset.id]
     if (!position || !Number.isSafeInteger(position.quantity) || position.quantity <= 0) return []
@@ -26,6 +27,9 @@ export function getPortfolioHoldings(game: GameState): PortfolioHolding[] {
 }
 
 export function getGameSummary(game: GameState, holdings = getPortfolioHoldings(game)): GameSummary {
+  if (game.portfolio) {
+    return { ...game.portfolio, currentMonth: game.currentMonth, totalMonths: game.totalMonths, initialCash: game.initialCash }
+  }
   const holdingsValue = holdings.reduce((sum, holding) => sum + holding.valuation, 0)
   const totalAssets = game.cash + holdingsValue
 
