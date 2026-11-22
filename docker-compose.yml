@@ -4,6 +4,8 @@ services:
     build:
       context: ./frontend
     container_name: project-frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8080
     ports:
       - "5173:5173"
     volumes:
