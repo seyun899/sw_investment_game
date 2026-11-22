@@ -1,0 +1,52 @@
+package com.sw.investmentgame.game.application;
+
+import java.util.UUID;
+
+import com.sw.investmentgame.game.domain.Game;
+import com.sw.investmentgame.game.domain.GameFactory;
+import com.sw.investmentgame.game.domain.GameProgress;
+import com.sw.investmentgame.game.persistence.GameEntity;
+import com.sw.investmentgame.game.persistence.GamePersistence;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Profile("db")
+public class GameService {
+
+    private final GameFactory gameFactory;
+    private final GamePersistence persistence;
+
+    public GameService(GameFactory gameFactory, GamePersistence persistence) {
+        this.gameFactory = gameFactory;
+        this.persistence = persistence;
+    }
+
+    @Transactional
+    public GameEntity create() {
+        Game game = gameFactory.create();
+        GameProgress progress;
+        try {
+            progress = GameProgress.start(game, persistence.findAssetCatalog());
+        } catch (IllegalArgumentException exception) {
+            throw new GameException(GameException.Reason.ASSET_CATALOG_UNAVAILABLE,
+                    "종목 기본 데이터가 준비되지 않았습니다.");
+        }
+        GameEntity entity = new GameEntity(game.getId(), game.getSeed(), progress);
+        persistence.insert(entity);
+        return entity;
+    }
+
+    @Transactional(readOnly = true)
+    public GameEntity find(UUID id) {
+        GameEntity entity = persistence.find(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        GameProgress progress = entity.getProgress();
+        if (progress == null || progress.schemaVersion() != GameProgress.SCHEMA_VERSION) {
+            throw new GameException(GameException.Reason.GAME_STATE_INVALID,
+                    "지원하지 않는 게임 저장 형식입니다.");
+        }
+        return entity;
+    }
+}
