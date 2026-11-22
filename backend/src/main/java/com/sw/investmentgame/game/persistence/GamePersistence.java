@@ -1,11 +1,14 @@
 package com.sw.investmentgame.game.persistence;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.sw.investmentgame.game.domain.AssetCatalogItem;
 import com.sw.investmentgame.game.domain.GameResult;
+import com.sw.investmentgame.game.domain.LeaderboardEntry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.context.annotation.Profile;
@@ -29,6 +32,34 @@ public class GamePersistence {
                 INSERT INTO vw_leaderboard (game_id, player_name, final_price, annual_return)
                 VALUES (UUID_TO_BIN(?), ?, ?, ?)
                 """, result.gameId().toString(), result.nickname(), result.totalAssets(), result.returnRate());
+    }
+
+    public List<LeaderboardEntry> findLeaderboard() {
+        record Row(String nickname, int totalAssets, BigDecimal returnRate) {}
+
+        List<Row> rows = jdbc.query("""
+                SELECT player_name, final_price, annual_return
+                FROM vw_leaderboard
+                ORDER BY annual_return DESC, final_price DESC
+                """, (rs, rowNum) -> new Row(
+                rs.getString("player_name"),
+                rs.getInt("final_price"),
+                rs.getBigDecimal("annual_return")
+        ));
+
+        List<LeaderboardEntry> result = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            int rank = i + 1;
+            if (i > 0) {
+                Row prev = rows.get(i - 1);
+                if (row.returnRate().compareTo(prev.returnRate()) == 0 && row.totalAssets() == prev.totalAssets()) {
+                    rank = result.get(i - 1).rank();
+                }
+            }
+            result.add(new LeaderboardEntry(rank, row.nickname(), row.totalAssets(), row.returnRate()));
+        }
+        return List.copyOf(result);
     }
 
     public List<AssetCatalogItem> findAssetCatalog() {

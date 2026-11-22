@@ -18,6 +18,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+import com.sw.investmentgame.game.domain.LeaderboardEntry;
 
 @Service
 @Profile("db")
@@ -103,6 +105,11 @@ public class GameService {
         }
         return result;
     }
+
+    @Transactional(readOnly = true)
+public List<LeaderboardEntry> getLeaderboard() {
+    return persistence.findLeaderboard();
+}
 
     private void validateState(GameEntity entity) {
         GameProgress progress = entity.getProgress();
