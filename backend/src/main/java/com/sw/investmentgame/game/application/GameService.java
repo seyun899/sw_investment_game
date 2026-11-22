@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
 import com.sw.investmentgame.game.domain.GameProgress;
+import com.sw.investmentgame.game.domain.GameTrading;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
@@ -42,11 +43,24 @@ public class GameService {
     public GameEntity find(UUID id) {
         GameEntity entity = persistence.find(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity trade(UUID id, String assetId, String side, int quantity) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
+        return entity;
+    }
+
+    private void validateState(GameEntity entity) {
         GameProgress progress = entity.getProgress();
         if (progress == null || progress.schemaVersion() != GameProgress.SCHEMA_VERSION) {
             throw new GameException(GameException.Reason.GAME_STATE_INVALID,
                     "지원하지 않는 게임 저장 형식입니다.");
         }
-        return entity;
     }
 }

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.sw.investmentgame.game.domain.AssetCatalogItem;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
@@ -29,5 +30,9 @@ public class GamePersistence {
 
     public Optional<GameEntity> find(UUID id) {
         return Optional.ofNullable(entityManager.find(GameEntity.class, id));
+    }
+
+    public Optional<GameEntity> findForUpdate(UUID id) {
+        return Optional.ofNullable(entityManager.find(GameEntity.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 }

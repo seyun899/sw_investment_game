@@ -42,4 +42,8 @@ public class GameEntity {
     public GameProgress getProgress() {
         return progress;
     }
+
+    public void updateProgress(GameProgress progress) {
+        this.progress = progress;
+    }
 }
