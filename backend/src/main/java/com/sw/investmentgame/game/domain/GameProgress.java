@@ -17,7 +17,8 @@ public record GameProgress(
         List<Asset> assets,
         Map<String, Position> positions,
         Map<String, List<PricePoint>> histories,
-        List<Trade> trades) {
+        List<Trade> trades,
+        List<MonthlyPerformance> performanceHistory) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -29,6 +30,21 @@ public record GameProgress(
         histories.forEach((id, points) -> historyCopy.put(id, List.copyOf(points)));
         histories = Map.copyOf(historyCopy);
         trades = List.copyOf(trades);
+        performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
+    }
+
+    public GameProgress(
+            int schemaVersion,
+            int currentMonth,
+            int totalMonths,
+            long initialCash,
+            long cash,
+            GameStatus status,
+            List<Asset> assets,
+            Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories,
+            List<Trade> trades) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades, List.of());
     }
 
     public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {
@@ -57,8 +73,12 @@ public record GameProgress(
         if (histories.size() != assets.size()) {
             throw new IllegalArgumentException("종목 ID는 중복될 수 없습니다.");
         }
+        GameProgress initial = new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
+                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(), List.of());
+        MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
         return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
-                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of());
+                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
+                List.of(firstMonth));
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
@@ -82,5 +102,21 @@ public record GameProgress(
     }
 
     public record Trade(String id, int month, String assetId, String side, int quantity, long price, long totalAmount) {
+    }
+
+    public record MonthlyPerformance(
+            int month,
+            long cash,
+            BigDecimal holdingsValue,
+            BigDecimal totalAssets,
+            BigDecimal returnRate) {
+        public static MonthlyPerformance from(int month, Portfolio portfolio) {
+            return new MonthlyPerformance(
+                    month,
+                    portfolio.cash(),
+                    portfolio.holdingsValue(),
+                    portfolio.totalAssets(),
+                    portfolio.returnRate());
+        }
     }
 }

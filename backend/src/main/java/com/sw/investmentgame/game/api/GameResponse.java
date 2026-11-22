@@ -22,7 +22,8 @@ public record GameResponse(
         Map<String, Position> positions,
         Map<String, List<GameProgress.PricePoint>> histories,
         List<GameProgress.Trade> trades,
-        Portfolio portfolio) {
+        Portfolio portfolio,
+        List<GameProgress.MonthlyPerformance> performanceHistory) {
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = entity.getProgress();
@@ -32,7 +33,7 @@ public record GameResponse(
         return new GameResponse(entity.getId(), state.currentMonth(), state.totalMonths(),
                 state.initialCash(), state.cash(), state.status(), state.assets().stream()
                         .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
-                state.histories(), state.trades(), Portfolio.evaluate(state));
+                state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

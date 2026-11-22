@@ -53,7 +53,15 @@ public final class GameMonthly {
             return new GameProgress.Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), price,
                     changeRate, asset.minChangeRate(), asset.maxChangeRate());
         }).toList();
+
+        GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
+                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
+                state.performanceHistory());
+        var performanceHistory = new ArrayList<>(state.performanceHistory());
+        performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
+
         return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades());
+                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
+                performanceHistory);
     }
 }
