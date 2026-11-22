@@ -4,6 +4,8 @@ import { formatNumber, formatWon } from './formatters'
 import PixelIcon from './PixelIcon'
 
 interface TradePanelProps {
+  busy?: boolean
+  blocked?: string
   asset?: GameAsset
   preview: TradeEstimate
   side: TradeSide
@@ -15,11 +17,11 @@ interface TradePanelProps {
   onConfirm: () => void
 }
 
-export default function TradePanel({ asset, preview, side, quantityInput, quantityError, feedback, onSelectSide, onQuantityChange, onConfirm }: TradePanelProps) {
+export default function TradePanel({ busy = false, blocked, asset, preview, side, quantityInput, quantityError, feedback, onSelectSide, onQuantityChange, onConfirm }: TradePanelProps) {
   const isBuy = side === 'buy'
   const tradeLabel = isBuy ? '매수' : '매도'
   const noAvailableQuantity = preview.availableQuantity === 0
-  const error = quantityError ?? preview.error
+  const error = blocked ?? quantityError ?? preview.error
 
   return (
     <section className="trade-panel game-panel" aria-labelledby="trade-heading">
@@ -61,9 +63,9 @@ export default function TradePanel({ asset, preview, side, quantityInput, quanti
         <div><dt>예상 거래 금액 <span>· {formatNumber(preview.quantity)}주</span></dt><dd>{preview.estimatedAmount === null ? '계산 불가' : formatWon(preview.estimatedAmount)}</dd></div>
         <div><dt>거래 후 예상 현금</dt><dd>{error || preview.cashAfterTrade === null ? '거래 불가' : formatWon(preview.cashAfterTrade)}</dd></div>
       </dl>
-      <button className={`trade-confirm-button ${!isBuy ? 'is-sell' : ''}`} type="button" disabled={!asset} onClick={onConfirm}><strong>{isBuy ? 'BUY' : 'SELL'}</strong><span>{asset?.name ?? '종목 선택'} {formatNumber(preview.quantity)}주 {tradeLabel}</span><PixelIcon name="arrow" /></button>
-      <p className={`trade-note ${error ? 'down' : ''}`} id="trade-note" aria-live="polite"><span className="status-dot" />{error ?? '종목과 수량을 확인한 후 거래 버튼을 눌러 주세요.'}</p>
-      {feedback && <p className={`trade-feedback ${feedback.kind}`} role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.message}</p>}
+      <button className={`trade-confirm-button ${!isBuy ? 'is-sell' : ''}`} type="button" disabled={busy || !asset || Boolean(error)} onClick={onConfirm}><strong>{isBuy ? 'BUY' : 'SELL'}</strong><span>{asset?.name ?? '종목 선택'} {formatNumber(preview.quantity)}주 {tradeLabel}</span><PixelIcon name="arrow" /></button>
+      <p className={`trade-note ${error ? 'down' : ''}`} id="trade-note" aria-live="polite"><span className="status-dot" />{busy ? '주문 처리 중입니다.' : error ?? '종목과 수량을 확인한 후 거래 버튼을 눌러 주세요.'}</p>
+      {!busy && feedback && <p className={`trade-feedback ${feedback.kind}`} role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.message}</p>}
     </section>
   )
 }

@@ -20,21 +20,18 @@ test('원 단위 반올림은 계산값을 바꾸지 않고 손익에 음수 0�
   assert.equal(formatSignedWon(-0.5), '−₩ 1')
 })
 
-test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을 표시하며 랭킹은 4명을 렌더링한다', async () => {
+test('뉴스 도감은 미발견 카드를 가리고 서버에 기록된 이벤트를 공개한다', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
     const modules = await Promise.all([
       server.ssrLoadModule('/src/components/Game-main/GameNavigation.tsx'),
       server.ssrLoadModule('/src/components/Game-main/NewsCard.tsx'),
       server.ssrLoadModule('/src/components/Game-main/NewsPanel.tsx'),
-      server.ssrLoadModule('/src/components/Game-main/RankingPanel.tsx'),
     ])
-    const [Navigation, Card, NewsPanel, RankingPanel] = modules.map((module) => module.default)
+    const [Navigation, Card, NewsPanel] = modules.map((module) => module.default)
     let state = createGameMainState()
     const event = newsEvents[1]
-    const onSelect = () => { state = gameMainReducer(state, { type: 'selectEvent', eventId: event.id }) }
-    const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id],
-      selected: state.game.pendingEventId === event.id, finished: false, onSelect, onPreview: () => {} })
+    const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id], onPreview: () => {} })
     const nav = Navigation({ section: state.ui.section, onSelect: (section: typeof state.ui.section) => {
       state = gameMainReducer(state, { type: 'selectSection', section })
     } })
@@ -44,29 +41,18 @@ test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을
     assert.match(renderToStaticMarkup(nav), /업적/)
     assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
 
-    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game, onSelectEvent: onSelect }))
-    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, 14)
+    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game }))
+    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, newsEvents.length)
     assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
-    const select = findElement(renderCard(), (node) => node.type === 'button' && node.props.className === 'news-card-back')!
-    select.props.onClick!()
-    html = renderToStaticMarkup(renderCard())
-    assert.match(html, /발생 대기 중/)
-    assert.match(html, /\?\?\?/)
-    assert.doesNotMatch(html, /<img|범용 AI 상용화/)
-
-    state = gameMainReducer(state, { type: 'advanceMonth', update: createMockMarketUpdate(state.game)! })
+    assert.doesNotMatch(html, /다음 달 이벤트로 선택|발생 대기 중/)
+    const updated = { ...state.game, currentMonth: 2, discoveredEvents: { [event.id]: 2 } }
+    state = gameMainReducer(state, { type: 'serverResult', game: updated, feedback: null })
     html = renderToStaticMarkup(renderCard())
     assert.match(html, /<img/)
     assert.match(html, /범용 AI 상용화/)
     assert.match(html, /2개월에 발견/)
     assert.match(html, /카드 크게 보기/)
     assert.doesNotMatch(html, /\?\?\?/)
-    html = renderToStaticMarkup(createElement(RankingPanel, { game: state.game }))
-    const body = html.match(/<tbody>(.*?)<\/tbody>/s)![1]
-    assert.equal((body.match(/<tr/g) ?? []).length, 4)
-    assert.match(body, /나의 투자/)
-    assert.match(body, /10,000,000/)
-    assert.doesNotMatch(html, /NaN|Infinity|undefined/)
   } finally {
     await server.close()
   }
@@ -108,6 +94,7 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     ])
     const [Page, AssetList, AssetDetail, TradePanel, PortfolioPanel, GameHeader] = modules.map((module) => module.default)
     let state = createGameMainState()
+    context.beforeEach(() => { state = createGameMainState() })
     const dispatch = (action: GameMainAction) => { state = gameMainReducer(state, action) }
     const renderTradePanel = () => TradePanel({
       asset: state.game.assets.find((asset) => asset.id === state.ui.selectedAssetId),
@@ -131,8 +118,18 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
       return element
     }
 
+    await context.test('새 게임 시작은 12월 종료 화면에서 랭킹 제출 전부터 표시된다', () => {
+      const renderGame = (game: typeof state.game) => renderToStaticMarkup(createElement(Page, {
+        gameId: 'test-game', initialGame: game, onNewGame: async () => {},
+      }))
+      assert.doesNotMatch(renderGame(state.game), /새 게임 시작/)
+      const finished = renderGame({ ...state.game, currentMonth: 12, status: 'FINISHED' })
+      assert.match(finished, /랭킹에 등록/)
+      assert.match(finished, /새 게임 시작/)
+    })
+
     await context.test('초기 전체 화면은 현금과 빈 포트폴리오·실제 가격 기록 1개를 표시한다', () => {
-      const html = renderToStaticMarkup(createElement(Page))
+      const html = renderToStaticMarkup(createElement(Page, { initialGame: state.game }))
       assert.match(html, /10,000,000/)
       assert.match(html, /아직 보유한 자산이 없습니다/)
       assert.match(html, /월 진행 후 가격 이력이 쌓입니다/)
@@ -153,7 +150,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
       })
       button(renderList(), '바이오').props.onClick!()
       assert.equal(state.ui.selectedAssetId, 'nebula')
-      assert.equal(filterAssets(state.ui.category, state.game.assets).length, 2)
+      const expectedBioIds = state.game.assets.filter((asset) => asset.category === '바이오').map((asset) => asset.id)
+      assert.deepEqual(filterAssets(state.ui.category, state.game.assets).map((asset) => asset.id), expectedBioIds)
       const secondAsset = findElement(renderList(), (node) => node.type === 'button' && node.props.className === 'asset-row ')
       assert.ok(secondAsset)
       secondAsset.props.onClick!()
@@ -186,6 +184,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     })
 
     await context.test('포트폴리오·거래 내역 버튼은 현재 보유분과 체결 기록을 전환한다', () => {
+      dispatch({ type: 'setQuantity', value: '3' })
+      dispatch({ type: 'executeTrade' })
       assert.match(renderToStaticMarkup(renderPortfolio()), /252,600/)
       button(renderPortfolio(), '거래 내역').props.onClick!()
       const html = renderToStaticMarkup(renderPortfolio())
@@ -225,6 +225,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     })
 
     await context.test('매도 탭·실패 메시지·전량 매도와 빈 보유 화면이 연결된다', () => {
+      dispatch({ type: 'setQuantity', value: '3' })
+      dispatch({ type: 'executeTrade' })
       button(renderTradePanel(), '매도').props.onClick!()
       dispatch({ type: 'setQuantity', value: '4' })
       let confirm = findElement(renderTradePanel(), (node) => node.type === 'button' && node.props.className === 'trade-confirm-button is-sell')!

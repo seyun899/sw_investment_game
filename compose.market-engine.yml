@@ -1,4 +1,4 @@
-# Apply after the team's docker-compose.yml from develop.
+# Game services inherited by docker-compose.yml.
 services:
   backend:
     environment:

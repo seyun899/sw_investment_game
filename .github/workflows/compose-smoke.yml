@@ -1,0 +1,74 @@
+name: Compose game smoke test
+
+on:
+  push:
+    branches: ['feature/**', develop, 'release/**', release, main]
+    paths:
+      - '*compose*.yml'
+      - 'database/**'
+      - 'backend/**'
+      - 'market-engine/**'
+      - 'frontend/**'
+      - '.github/workflows/compose-smoke.yml'
+  pull_request:
+    branches: [develop, 'release/**', release, main, feature/backend]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MYSQL_DATABASE: project_db
+      MYSQL_USER: root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate credentials for the disposable DB
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "MYSQL_ROOT_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "MYSQL_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Build and start the stack on a fresh runner
+        run: docker compose up --build --detach --wait --wait-timeout 150
+
+      - name: Compare initialized symbol rates with the catalog
+        run: |
+          query() {
+            docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --batch --skip-column-names "$@"' sh "$@"
+          }
+          query -e 'CREATE DATABASE smoke_expected; CREATE TABLE smoke_expected.assets LIKE project_db.assets'
+          query smoke_expected < backend/src/main/resources/db/manual/seed-assets.sql
+          rates='SELECT symbol, min_change_rate, max_change_rate FROM assets ORDER BY symbol'
+          query smoke_expected -e "$rates" > "$RUNNER_TEMP/expected.tsv"
+          query project_db -e "$rates" > "$RUNNER_TEMP/actual.tsv"
+          diff -u "$RUNNER_TEMP/expected.tsv" "$RUNNER_TEMP/actual.tsv"
+          test "$(query project_db -e 'SELECT COUNT(*) FROM assets WHERE min_change_rate < max_change_rate')" = 48
+
+      - name: Create, advance and reload a game through the frontend proxy
+        run: |
+          address=$(docker compose port frontend 5173)
+          api="http://127.0.0.1:${address##*:}/api"
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "$api/health" | jq -e '.status == "UP"'
+          game="$RUNNER_TEMP/game.json"
+          code=$(curl -sS -X POST -o "$game" -w '%{http_code}' "$api/games")
+          test "$code" = 201
+          jq -e '.currentMonth == 1 and .cash == 10000000 and .status == "PLAYING" and (.assets | length) == 48' "$game"
+          id=$(jq -er '.gameId' "$game")
+          curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" | jq -e '.currentMonth == 2'
+          curl -fsS "$api/games/$id" | jq -e --arg id "$id" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48'
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --tail 100 backend frontend market-engine mysql
+
+      - name: Remove the disposable stack
+        if: always()
+        run: docker compose down --volumes

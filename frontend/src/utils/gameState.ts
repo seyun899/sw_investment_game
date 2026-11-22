@@ -47,6 +47,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     const label = action.side === 'buy' ? '매수' : '매도'
     return {
       ...state,
+      portfolio: undefined,
       cash: state.cash + (action.side === 'buy' ? -totalAmount : totalAmount),
       positions,
       trades: [{
@@ -69,6 +70,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
   return {
     ...state,
+    portfolio: undefined,
     currentMonth: update.month,
     assets: state.assets.map((asset) => {
       const price = update.prices[asset.id]

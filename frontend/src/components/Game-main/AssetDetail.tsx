@@ -6,7 +6,7 @@ import StockChart from './StockChart'
 
 interface AssetDetailProps {
   asset: GameAsset
-  detail: AssetDetailData
+  detail?: AssetDetailData
   holding?: PortfolioHolding
   history: PricePoint[]
   period: ChartPeriod
@@ -32,7 +32,7 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
             <h2 id="asset-detail-heading">{asset.name}</h2>
             <span className="category-badge" data-category={asset.category}>{asset.category}</span>
           </div>
-          <p>{detail.description}</p>
+          {detail && <p>{detail.description}</p>}
         </div>
         <div className={`detail-price ${asset.changeRate >= 0 ? 'up' : 'down'}`}>
           <strong>{formatWon(asset.price)}</strong>
@@ -56,7 +56,7 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
         </div>
         <span className="chart-unit">단위: 원</span>
       </div>
-      <StockChart history={history} assetName={asset.name} chartEvent={detail.chartEvent} changeRate={asset.changeRate} />
+      <StockChart history={history} assetName={asset.name} chartEvent={detail?.chartEvent} changeRate={asset.changeRate} />
       <dl className="detail-metrics">
         <div><dt>기간 최고가</dt><dd>{high === null ? '—' : formatWon(high)}</dd></div>
         <div><dt>기간 최저가</dt><dd>{low === null ? '—' : formatWon(low)}</dd></div>
