@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import StartPage from './pages/StartPage/StartPage'
 import GameMainPage from './pages/Game-main/GameMainPage'
-import { getGameSession, isGameId, MissingGameError } from './services/games'
-import type { GameState } from './types/game'
+import { getGameSession, isGameId, MissingGameError, type GameSession } from './services/games'
 
 const storageKey = 'galaxy-exchange.last-game'
 
@@ -35,7 +34,7 @@ function App() {
   const creating = useRef(false)
   const [requestedId] = useState(() => new URLSearchParams(window.location.search).get('game'))
   const [resumeId, setResumeId] = useState(() => requestedId ?? readSavedId())
-  const [game, setGame] = useState<GameState | null>(null)
+  const [session, setSession] = useState<GameSession | null>(null)
   const [busy, setBusy] = useState<'create' | 'load' | null>(requestedId === null ? null : 'load')
   const [error, setError] = useState('')
 
@@ -45,7 +44,7 @@ function App() {
     getGameSession(requestedId, controller.signal).then(session => {
       if (controller.signal.aborted) return
       rememberGame(session.gameId)
-      setGame(session.game)
+      setSession(session)
     }).catch(cause => {
       if (controller.signal.aborted) return
       if (cause instanceof MissingGameError) {
@@ -70,7 +69,7 @@ function App() {
       const session = await getGameSession()
       window.history.replaceState(null, '', gameUrl(session.gameId))
       rememberGame(session.gameId)
-      setGame(session.game)
+      setSession(session)
     } catch {
       creating.current = false
       setBusy(null)
@@ -78,7 +77,7 @@ function App() {
     }
   }
 
-  return game ? <GameMainPage initialGame={game} /> : <StartPage onStart={startGame} busy={busy} error={error}
+  return session ? <GameMainPage gameId={session.gameId} initialGame={session.game} /> : <StartPage onStart={startGame} busy={busy} error={error}
     onResume={resumeId === null ? undefined : () => window.location.assign(gameUrl(resumeId))} />
 }
 

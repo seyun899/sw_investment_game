@@ -1,4 +1,4 @@
-import type { GameState, MarketUpdate, NewsEventId } from '../../types/game.ts'
+import type { GameState, MarketUpdate, NewsEventId, TradeFeedback } from '../../types/game.ts'
 import { createInitialGameState, gameReducer } from '../../utils/gameState.ts'
 import { gameUiReducer, initialGameUiState } from './gameUi.ts'
 import type { GameUiAction } from './gameUi.ts'
@@ -9,11 +9,17 @@ export function createGameMainState(game: GameState = createInitialGameState()) 
 
 export type GameMainState = ReturnType<typeof createGameMainState>
 export type GameMainAction = GameUiAction
+  | { type: 'tradeResult'; game?: GameState; feedback: TradeFeedback }
   | { type: 'executeTrade' }
   | { type: 'advanceMonth'; update: MarketUpdate }
   | { type: 'selectEvent'; eventId: NewsEventId }
 
 export function gameMainReducer(state: GameMainState, action: GameMainAction): GameMainState {
+  if (action.type === 'tradeResult') {
+    const game = action.game ?? state.game
+    const pendingEventId = game.currentMonth === state.game.currentMonth ? state.game.pendingEventId : null
+    return { ...state, game: { ...game, pendingEventId, feedback: action.feedback } }
+  }
   if (action.type === 'executeTrade') {
     if (state.ui.quantityError) {
       return { ...state, game: { ...state.game, feedback: { kind: 'error', message: state.ui.quantityError } } }

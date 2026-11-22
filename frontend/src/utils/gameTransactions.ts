@@ -19,6 +19,7 @@ export function validateTrade(game: GameState, assetId: string | null, side: Tra
   if (!/^\d+$/.test(quantityInput) || !Number.isSafeInteger(quantity) || quantity <= 0) {
     return { ok: false, message: QUANTITY_ERROR }
   }
+  if (quantity > 2_147_483_647) return { ok: false, message: '거래 수량은 2,147,483,647주까지 입력할 수 있습니다.' }
   const totalAmount = asset.price * quantity
   if (!Number.isSafeInteger(totalAmount)) return { ok: false, message: '거래 금액이 너무 큽니다. 수량을 줄여 주세요.' }
   if (side === 'buy' && totalAmount > game.cash) return { ok: false, message: '잔액이 부족합니다. 매수 수량을 줄여 주세요.' }

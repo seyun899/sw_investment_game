@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getGameSession, MissingGameError } from '../src/services/games.ts'
-import { createGameMainState } from '../src/pages/Game-main/gameMainState.ts'
+import { getGameSession, MissingGameError, submitTrade, TradeRejectedError } from '../src/services/games.ts'
+import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { getGameSummary, getPortfolioHoldings } from '../src/utils/gameCalculations.ts'
 
 const id = '11111111-2222-4333-8444-555555555555'
@@ -49,4 +49,31 @@ test('잘못된 주소와 삭제된 게임을 구분하고 서버 오류 후 게
   fetch.mock.mockImplementation(async () => Response.json({ ...snapshot, gameId: '00000000-0000-0000-0000-000000000000' }))
   await assert.rejects(getGameSession(id), /응답/)
   assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('주문에는 서버 종목 ID·방향·정수 수량만 보내고 반환된 상태와 기존 화면 선택을 사용한다', async context => {
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json(snapshot))
+  for (const side of ['buy', 'sell'] as const) {
+    const session = await submitTrade(id, '78', side, 2)
+    const [url, options] = fetch.mock.calls.at(-1)!.arguments as unknown as [string, RequestInit]
+    assert.equal(url, `/api/games/${id}/trades`)
+    assert.equal(options.method, 'POST')
+    assert.equal(new Headers(options.headers).get('Content-Type'), 'application/json')
+    assert.deepEqual(JSON.parse(String(options.body)), { assetId: '78', side, quantity: 2 })
+    const state = createGameMainState({ ...session.game, cash: 0, trades: [], pendingEventId: 'general-ai' })
+    const next = gameMainReducer(state, { type: 'tradeResult', game: session.game, feedback: { kind: 'success', message: '체결' } })
+    assert.equal(next.game.cash, snapshot.cash)
+    assert.deepEqual(next.game.trades, snapshot.trades)
+    assert.deepEqual(next.game.portfolio, snapshot.portfolio)
+    assert.equal(next.game.pendingEventId, 'general-ai')
+    assert.deepEqual(next.ui, state.ui)
+  }
+})
+
+test('서버 거절 사유를 보존하고 응답이 유실돼도 주문을 반복 전송하지 않는다', async context => {
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ message: '잔액이 부족합니다.' }, { status: 409 }))
+  await assert.rejects(submitTrade(id, '78', 'buy', 2), error => error instanceof TradeRejectedError && error.message === '잔액이 부족합니다.')
+  fetch.mock.mockImplementation(async () => { throw new TypeError('Failed to fetch') })
+  await assert.rejects(submitTrade(id, '78', 'sell', 1), TypeError)
+  assert.equal(fetch.mock.callCount(), 2)
 })

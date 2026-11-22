@@ -1,4 +1,9 @@
-import type { GameAsset, GameState, MarketEvent, NewsEventId } from '../types/game.ts'
+import type { GameAsset, GameState, MarketEvent, NewsEventId, TradeSide } from '../types/game.ts'
+
+export interface GameSession {
+  gameId: string
+  game: GameState
+}
 
 type GameResponse = Pick<GameState, 'currentMonth' | 'totalMonths' | 'initialCash' | 'cash' | 'positions' | 'histories' | 'trades'> & {
   gameId: string
@@ -29,6 +34,27 @@ export async function getGameSession(id?: string, signal?: AbortSignal) {
     }
     throw new Error(id === undefined ? '게임을 생성하지 못했습니다.' : '게임을 불러오지 못했습니다.')
   }
+  return readGameResponse(response, id)
+}
+
+export class TradeRejectedError extends Error {}
+
+export async function submitTrade(gameId: string, assetId: string, side: TradeSide, quantity: number) {
+  if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
+  const response = await fetch(`/api/games/${gameId}/trades`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assetId, side, quantity }),
+  })
+  if (response.status >= 400 && response.status < 500) {
+    const error = await response.json().catch(() => null)
+    throw new TradeRejectedError(typeof error?.message === 'string' ? error.message : '주문이 거절됐습니다.')
+  }
+  if (!response.ok) throw new Error('주문 결과를 확인할 수 없습니다.')
+  return readGameResponse(response, gameId)
+}
+
+async function readGameResponse(response: Response, id?: string): Promise<GameSession> {
   const data: GameResponse = await response.json()
   if (!isGameId(data.gameId) || (id && data.gameId.toLowerCase() !== id.toLowerCase())
     || !Array.isArray(data.assets) || !Array.isArray(data.trades) || !Array.isArray(data.eventHistory)
