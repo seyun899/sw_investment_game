@@ -28,6 +28,9 @@ public class GameExceptionHandler {
             case GAME_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ASSET_CATALOG_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case GAME_STATE_INVALID -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case INVALID_NICKNAME -> HttpStatus.BAD_REQUEST;
+            case GAME_NOT_FINISHED, RESULT_ALREADY_SUBMITTED -> HttpStatus.CONFLICT;
+            case RESULT_OUT_OF_RANGE -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
         return ResponseEntity.status(status)
                 .body(new ErrorResponse(exception.getReason().name(), exception.getMessage()));
@@ -52,7 +55,10 @@ public class GameExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidTradeBody(HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleInvalidBody(HttpServletRequest request) {
+        if (request.getRequestURI().endsWith("/result")) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_NICKNAME", "닉네임을 담은 JSON 객체가 필요합니다."));
+        }
         if (request.getRequestURI().endsWith("/months/next")) {
             return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_MONTH", "월 진행 요청 JSON을 확인해 주세요."));
         }

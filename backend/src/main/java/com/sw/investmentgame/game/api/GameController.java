@@ -4,13 +4,16 @@ import java.net.URI;
 import java.util.UUID;
 
 import com.sw.investmentgame.game.application.GameService;
+import com.sw.investmentgame.game.domain.GameResult;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,6 +36,12 @@ public class GameController {
     @GetMapping("/{gameId}")
     public GameResponse find(@PathVariable UUID gameId) {
         return GameResponse.from(gameService.find(gameId));
+    }
+
+    @PostMapping("/{gameId}/result")
+    @ResponseStatus(HttpStatus.CREATED)
+    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request) {
+        return gameService.submitResult(gameId, request.validatedNickname());
     }
 
     @PostMapping("/{gameId}/trades")

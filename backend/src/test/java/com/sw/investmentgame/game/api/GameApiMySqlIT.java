@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -92,6 +93,7 @@ class GameApiMySqlIT {
         ENGINE_MODE.set("ok");
         ENGINE_CALLS.set(0);
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM leaderboard");
             statement.executeUpdate("DELETE FROM games");
             statement.executeUpdate("DELETE FROM assets");
             statement.executeUpdate("INSERT INTO assets (id, symbol, asset_name, category, initial_price) "
@@ -576,6 +578,113 @@ class GameApiMySqlIT {
         var expected = java.math.BigDecimal.valueOf(100).divide(java.math.BigDecimal.valueOf(3), java.math.MathContext.DECIMAL128);
         assertThat(objectMapper.readValue(advanced, GameResponse.class).assets().getFirst().changeRate()).isEqualByComparingTo(expected);
         assertThat(objectMapper.readValue(loadGame(id), GameResponse.class).assets().getFirst().changeRate()).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void submitsServerValuationThroughInsertOnlyViewAndPreservesFirstNickname() throws Exception {
+        try (var connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET min_change_rate=100, max_change_rate=100 WHERE id=1");
+        }
+        String id = createGameId();
+        mockMvc.perform(tradeRequest(id, "1", "buy", 10)).andExpect(status().isOk());
+        finishGame(id);
+        String nickname = "🚀".repeat(49) + "별";
+        String request = objectMapper.writeValueAsString(java.util.Map.of("nickname", "　" + nickname + " ",
+                "totalAssets", 1, "returnRate", -100));
+        mockMvc.perform(resultRequest(id, request)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.gameId").value(id))
+                .andExpect(jsonPath("$.nickname").value(nickname))
+                .andExpect(jsonPath("$.totalAssets").value(214_700_000))
+                .andExpect(jsonPath("$.returnRate").value(2047.0));
+        mockMvc.perform(resultRequest(id, "{\"nickname\":\"교체\"}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESULT_ALREADY_SUBMITTED"));
+
+        try (var connection = rootConnection(); var statement = connection.prepareStatement(
+                "SELECT player_name, final_price, annual_return FROM leaderboard WHERE game_id=UUID_TO_BIN(?)")) {
+            statement.setString(1, id);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo(nickname);
+                assertThat(rows.getInt(2)).isEqualTo(214_700_000);
+                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo("2047.00");
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{", "{}", "null", "{\"nickname\":null}", "{\"nickname\":5}",
+            "{\"nickname\":\"　 \"}", "{\"nickname\":\"두\\n줄\"}"})
+    void rejectsInvalidResultBody(String body) throws Exception {
+        mockMvc.perform(resultRequest(createGameId(), body)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_NICKNAME"));
+    }
+
+    @Test
+    void rejectsTooLongNicknameAndUnfinishedOrMissingGame() throws Exception {
+        String id = createGameId();
+        mockMvc.perform(resultRequest(id, "{\"nickname\":\"" + "별".repeat(51) + "\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_NICKNAME"));
+        String body = "{\"nickname\":\"투자자\"}";
+        mockMvc.perform(resultRequest(id, body)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GAME_NOT_FINISHED"));
+        mockMvc.perform(resultRequest(UUID.randomUUID().toString(), body)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("GAME_NOT_FOUND"));
+        assertThat(resultCount()).isZero();
+    }
+
+    @Test
+    void refusesScoreOutsideLeaderboardIntRangeWithoutSaving() throws Exception {
+        try (var connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET min_change_rate=100, max_change_rate=100 WHERE id=1");
+        }
+        String id = createGameId();
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1_000)).andExpect(status().isOk());
+        finishGame(id);
+        mockMvc.perform(resultRequest(id, "{\"nickname\":\"투자자\"}")).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("RESULT_OUT_OF_RANGE"));
+        assertThat(resultCount()).isZero();
+    }
+
+    @Test
+    void simultaneousSubmissionsCreateOneResult() throws Exception {
+        String id = createGameId();
+        finishGame(id);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.concurrent.Callable<Integer> submit = () -> {
+                ready.countDown();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return mockMvc.perform(resultRequest(id, "{\"nickname\":\"투자자\"}")).andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(submit);
+            var second = executor.submit(submit);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+        }
+        assertThat(resultCount()).isOne();
+    }
+
+    private static int resultCount() throws SQLException {
+        try (var connection = rootConnection(); var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT COUNT(*) FROM leaderboard")) {
+            rows.next();
+            return rows.getInt(1);
+        }
+    }
+
+    private void finishGame(String id) throws Exception {
+        for (int month = 1; month <= 11; month++) {
+            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk());
+        }
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder resultRequest(String id, String body) {
+        return post("/api/games/" + id + "/result").contentType(MediaType.APPLICATION_JSON)
+                .characterEncoding(StandardCharsets.UTF_8).content(body);
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder monthRequest(String id, String month) {
