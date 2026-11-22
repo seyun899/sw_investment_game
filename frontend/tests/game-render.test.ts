@@ -45,7 +45,7 @@ test('뉴스 카드는 선택 중에도 내용을 가리고 발생 후 원본을
     assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
 
     let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game, onSelectEvent: onSelect }))
-    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, 14)
+    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, newsEvents.length)
     assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
     const select = findElement(renderCard(), (node) => node.type === 'button' && node.props.className === 'news-card-back')!
     select.props.onClick!()
@@ -108,6 +108,7 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     ])
     const [Page, AssetList, AssetDetail, TradePanel, PortfolioPanel, GameHeader] = modules.map((module) => module.default)
     let state = createGameMainState()
+    context.beforeEach(() => { state = createGameMainState() })
     const dispatch = (action: GameMainAction) => { state = gameMainReducer(state, action) }
     const renderTradePanel = () => TradePanel({
       asset: state.game.assets.find((asset) => asset.id === state.ui.selectedAssetId),
@@ -153,7 +154,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
       })
       button(renderList(), '바이오').props.onClick!()
       assert.equal(state.ui.selectedAssetId, 'nebula')
-      assert.equal(filterAssets(state.ui.category, state.game.assets).length, 2)
+      const expectedBioIds = state.game.assets.filter((asset) => asset.category === '바이오').map((asset) => asset.id)
+      assert.deepEqual(filterAssets(state.ui.category, state.game.assets).map((asset) => asset.id), expectedBioIds)
       const secondAsset = findElement(renderList(), (node) => node.type === 'button' && node.props.className === 'asset-row ')
       assert.ok(secondAsset)
       secondAsset.props.onClick!()
@@ -186,6 +188,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     })
 
     await context.test('포트폴리오·거래 내역 버튼은 현재 보유분과 체결 기록을 전환한다', () => {
+      dispatch({ type: 'setQuantity', value: '3' })
+      dispatch({ type: 'executeTrade' })
       assert.match(renderToStaticMarkup(renderPortfolio()), /252,600/)
       button(renderPortfolio(), '거래 내역').props.onClick!()
       const html = renderToStaticMarkup(renderPortfolio())
@@ -225,6 +229,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
     })
 
     await context.test('매도 탭·실패 메시지·전량 매도와 빈 보유 화면이 연결된다', () => {
+      dispatch({ type: 'setQuantity', value: '3' })
+      dispatch({ type: 'executeTrade' })
       button(renderTradePanel(), '매도').props.onClick!()
       dispatch({ type: 'setQuantity', value: '4' })
       let confirm = findElement(renderTradePanel(), (node) => node.type === 'button' && node.props.className === 'trade-confirm-button is-sell')!
