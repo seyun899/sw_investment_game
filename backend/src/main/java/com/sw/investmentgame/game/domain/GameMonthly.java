@@ -29,6 +29,14 @@ public final class GameMonthly {
     }
 
     public static GameProgress advance(GameProgress state, int expectedMonth, Map<String, Long> prices) {
+        return advance(state, expectedMonth, prices, null);
+    }
+
+    public static GameProgress advance(
+            GameProgress state,
+            int expectedMonth,
+            Map<String, Long> prices,
+            MarketEventCatalog.EventDefinition eventDefinition) {
         checkCanAdvance(state, expectedMonth);
         var ids = state.assets().stream().map(GameProgress.Asset::id).collect(Collectors.toSet());
         if (ids.isEmpty() || ids.size() != state.assets().size()
@@ -53,7 +61,23 @@ public final class GameMonthly {
             return new GameProgress.Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), price,
                     changeRate, asset.minChangeRate(), asset.maxChangeRate());
         }).toList();
+
+        GameProgress.MarketEvent nextMarketEvent = eventDefinition != null
+                ? GameProgress.MarketEvent.from(month, eventDefinition)
+                : state.marketEvent();
+        var nextEventHistory = new ArrayList<>(state.eventHistory());
+        if (eventDefinition != null) {
+            nextEventHistory.add(GameProgress.OccurredEvent.from(month, eventDefinition));
+        }
+
+        GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
+                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
+                state.performanceHistory(), nextMarketEvent, nextEventHistory);
+        var performanceHistory = new ArrayList<>(state.performanceHistory());
+        performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
+
         return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades());
+                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
+                performanceHistory, nextMarketEvent, nextEventHistory);
     }
 }

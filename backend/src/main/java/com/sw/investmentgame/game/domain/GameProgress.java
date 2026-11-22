@@ -17,7 +17,10 @@ public record GameProgress(
         List<Asset> assets,
         Map<String, Position> positions,
         Map<String, List<PricePoint>> histories,
-        List<Trade> trades) {
+        List<Trade> trades,
+        List<MonthlyPerformance> performanceHistory,
+        MarketEvent marketEvent,
+        List<OccurredEvent> eventHistory) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -29,6 +32,40 @@ public record GameProgress(
         histories.forEach((id, points) -> historyCopy.put(id, List.copyOf(points)));
         histories = Map.copyOf(historyCopy);
         trades = List.copyOf(trades);
+        performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
+        marketEvent = marketEvent == null ? MarketEvent.initial() : marketEvent;
+        eventHistory = eventHistory == null ? List.of() : List.copyOf(eventHistory);
+    }
+
+    public GameProgress(
+            int schemaVersion,
+            int currentMonth,
+            int totalMonths,
+            long initialCash,
+            long cash,
+            GameStatus status,
+            List<Asset> assets,
+            Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories,
+            List<Trade> trades) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                List.of(), MarketEvent.initial(), List.of());
+    }
+
+    public GameProgress(
+            int schemaVersion,
+            int currentMonth,
+            int totalMonths,
+            long initialCash,
+            long cash,
+            GameStatus status,
+            List<Asset> assets,
+            Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories,
+            List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, MarketEvent.initial(), List.of());
     }
 
     public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {
@@ -57,8 +94,13 @@ public record GameProgress(
         if (histories.size() != assets.size()) {
             throw new IllegalArgumentException("종목 ID는 중복될 수 없습니다.");
         }
+        GameProgress initial = new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
+                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
+                List.of(), MarketEvent.initial(), List.of());
+        MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
         return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
-                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of());
+                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
+                List.of(firstMonth), MarketEvent.initial(), List.of());
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
@@ -82,5 +124,74 @@ public record GameProgress(
     }
 
     public record Trade(String id, int month, String assetId, String side, int quantity, long price, long totalAmount) {
+    }
+
+    public record MonthlyPerformance(
+            int month,
+            long cash,
+            BigDecimal holdingsValue,
+            BigDecimal totalAssets,
+            BigDecimal returnRate) {
+        public static MonthlyPerformance from(int month, Portfolio portfolio) {
+            return new MonthlyPerformance(
+                    month,
+                    portfolio.cash(),
+                    portfolio.holdingsValue(),
+                    portfolio.totalAssets(),
+                    portfolio.returnRate());
+        }
+    }
+
+    public record MarketEvent(
+            String eventId,
+            int grade,
+            String title,
+            String description,
+            String countdown) {
+        public static MarketEvent initial() {
+            return new MarketEvent(
+                    null,
+                    0,
+                    "갤럭시 시장 개장",
+                    "1,000만 원으로 투자를 시작하세요. 월 진행 시 시장 이벤트와 주가가 갱신됩니다.",
+                    "1개월");
+        }
+
+        public static MarketEvent from(int month, MarketEventCatalog.EventDefinition definition) {
+            return new MarketEvent(
+                    definition.id(),
+                    definition.grade(),
+                    definition.title(),
+                    definition.description(),
+                    month + "개월");
+        }
+    }
+
+    public record EventEffect(String category, BigDecimal rate) {
+    }
+
+    public record OccurredEvent(
+            int month,
+            String eventId,
+            int grade,
+            String title,
+            String description,
+            List<EventEffect> effects) {
+        public OccurredEvent {
+            effects = effects == null ? List.of() : List.copyOf(effects);
+        }
+
+        public static OccurredEvent from(int month, MarketEventCatalog.EventDefinition definition) {
+            List<EventEffect> mappedEffects = definition.effects().stream()
+                    .map(effect -> new EventEffect(effect.category(), effect.rate()))
+                    .toList();
+            return new OccurredEvent(
+                    month,
+                    definition.id(),
+                    definition.grade(),
+                    definition.title(),
+                    definition.description(),
+                    mappedEffects);
+        }
     }
 }
