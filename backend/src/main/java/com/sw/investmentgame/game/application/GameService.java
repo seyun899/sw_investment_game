@@ -11,6 +11,7 @@ import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.Portfolio;
 import com.sw.investmentgame.game.domain.GameTrading;
 import com.sw.investmentgame.game.domain.GameMonthly;
+import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
@@ -69,9 +70,13 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
-        GameMonthly.checkCanAdvance(entity.getProgress(), currentMonth);
-        var prices = marketEngine.calculate(entity.getSeed(), currentMonth + 1, entity.getProgress().assets());
-        entity.updateProgress(GameMonthly.advance(entity.getProgress(), currentMonth, prices));
+        GameProgress progress = entity.getProgress();
+        GameMonthly.checkCanAdvance(progress, currentMonth);
+        int nextMonth = currentMonth + 1;
+        var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
+        var event = MarketEventCatalog.pickEvent(entity.getSeed(), nextMonth, progress.eventHistory());
+        var adjustedPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
+        entity.updateProgress(GameMonthly.advance(progress, currentMonth, adjustedPrices, event));
         return entity;
     }
 
