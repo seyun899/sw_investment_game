@@ -123,11 +123,11 @@ public final class MarketEventCatalog {
         if (event == null || event.effects().isEmpty() || basePrices == null) {
             return basePrices;
         }
-        for (GameProgress.Asset asset : assets) {
-            Long price = basePrices.get(asset.id());
-            if (price == null || price <= 0) {
-                return basePrices;
-            }
+        var ids = assets.stream().map(GameProgress.Asset::id).collect(java.util.stream.Collectors.toSet());
+        if (ids.isEmpty() || ids.size() != assets.size()
+                || !basePrices.keySet().equals(ids)
+                || basePrices.values().stream().anyMatch(price -> price == null || price <= 0)) {
+            throw new MonthException(MonthException.Reason.INVALID_MARKET_RESPONSE, "가격 계산 응답이 올바르지 않습니다.");
         }
         Map<String, Long> adjusted = new LinkedHashMap<>();
         for (GameProgress.Asset asset : assets) {
