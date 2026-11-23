@@ -1,25 +1,29 @@
 package com.sw.investmentgame.game.application;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import com.sw.investmentgame.game.domain.ActiveAugment;
+import com.sw.investmentgame.game.domain.AugmentOption;
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
+import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameResult;
 import com.sw.investmentgame.game.domain.GameStatus;
-import com.sw.investmentgame.game.domain.Portfolio;
 import com.sw.investmentgame.game.domain.GameTrading;
-import com.sw.investmentgame.game.domain.GameMonthly;
+import com.sw.investmentgame.game.domain.LeaderboardEntry;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
+import com.sw.investmentgame.game.domain.Portfolio;
+import com.sw.investmentgame.game.domain.SpecialEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import com.sw.investmentgame.game.domain.LeaderboardEntry;
 
 @Service
 @Profile("db")
@@ -69,16 +73,103 @@ public class GameService {
 
     @Transactional
     public GameEntity advanceMonth(UUID id, int currentMonth) {
+        return advanceMonth(id, currentMonth, null);
+    }
+
+    @Transactional
+    public GameEntity advanceMonth(UUID id, int currentMonth, String selectedAugmentId) {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         GameProgress progress = entity.getProgress();
         GameMonthly.checkCanAdvance(progress, currentMonth);
+
         int nextMonth = currentMonth + 1;
+
+        if (progress.pendingAugments().isEmpty() && selectedAugmentId != null && !selectedAugmentId.isBlank()) {
+            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
+            GameProgress waitingState = new GameProgress(
+                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
+                    progress.initialCash(), progress.cash(), progress.status(),
+                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
+                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
+                    choices, progress.activeAugments(), progress.newsTriggerCount());
+            entity.updateProgress(waitingState);
+            return entity;
+        }
+
+        if (progress.pendingAugments().isEmpty() && selectedAugmentId == null) {
+            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
+            GameProgress waitingState = new GameProgress(
+                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
+                    progress.initialCash(), progress.cash(), progress.status(),
+                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
+                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
+                    choices, progress.activeAugments(), progress.newsTriggerCount());
+            entity.updateProgress(waitingState);
+            return entity;
+        }
+
+        List<ActiveAugment> updatedActive = new ArrayList<>(progress.activeAugments());
+        long updatedCash = progress.cash();
+        if (!progress.pendingAugments().isEmpty()) {
+            if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
+                throw new IllegalArgumentException("선택할 증강 ID를 지정해 주세요.");
+            }
+            AugmentOption chosen = progress.pendingAugments().stream()
+                    .filter(opt -> opt.id().equals(selectedAugmentId))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
+            if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
+                updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
+            } else if (chosen.durationMonths() > 0) {
+                updatedActive.add(chosen.toActive());
+            }
+        }
+
         var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
         var event = MarketEventCatalog.pickEvent(entity.getSeed(), nextMonth, progress.eventHistory());
-        var adjustedPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
-        entity.updateProgress(GameMonthly.advance(progress, currentMonth, adjustedPrices, event));
+        var marketPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
+
+        var surprise = SpecialEventCatalog.rollSurpriseEvent(entity.getSeed(), nextMonth);
+        if (surprise != null && surprise.mode() == SpecialEventCatalog.SurpriseMode.STANDALONE && surprise.cashDelta() != 0L) {
+            updatedCash = Math.max(0L, Math.addExact(updatedCash, surprise.cashDelta()));
+        }
+
+        var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
+                progress.assets(), marketPrices, updatedActive, surprise);
+
+        List<ActiveAugment> nextActive = updatedActive.stream()
+                .map(ActiveAugment::decrementMonth)
+                .filter(aug -> !aug.isExpired())
+                .toList();
+
+        int nextTriggerCount = progress.newsTriggerCount() + (SpecialEventCatalog.isNewsTrigger(event) ? 1 : 0);
+        boolean triggerSpecial = nextTriggerCount >= SpecialEventCatalog.NEWS_TRIGGER_THRESHOLD;
+        int finalTriggerCount = triggerSpecial ? 0 : nextTriggerCount;
+
+        GameProgress cashApplied = new GameProgress(
+                progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
+                progress.initialCash(), updatedCash, progress.status(),
+                progress.assets(), progress.positions(), progress.histories(), progress.trades(),
+                progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
+                List.of(), nextActive, finalTriggerCount);
+
+        GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, finalPrices, event);
+
+        if (triggerSpecial) {
+            var special = SpecialEventCatalog.disasterSpecialEvent();
+            int skippedMonth = Math.min(GameProgress.TOTAL_MONTHS, advanced.currentMonth() + special.extraMonthsSkipped());
+            GameStatus nextStatus = skippedMonth >= GameProgress.TOTAL_MONTHS ? GameStatus.FINISHED : advanced.status();
+            advanced = new GameProgress(
+                    advanced.schemaVersion(), skippedMonth, advanced.totalMonths(),
+                    advanced.initialCash(), advanced.cash(), nextStatus,
+                    advanced.assets(), advanced.positions(), advanced.histories(), advanced.trades(),
+                    advanced.performanceHistory(), advanced.marketEvent(), advanced.eventHistory(),
+                    List.of(), advanced.activeAugments(), advanced.newsTriggerCount());
+        }
+
+        entity.updateProgress(advanced);
         return entity;
     }
 
@@ -92,7 +183,6 @@ public class GameService {
             throw new GameException(GameException.Reason.GAME_NOT_FINISHED, "12월에 종료된 게임만 결과를 제출할 수 있습니다.");
         }
         Portfolio portfolio = Portfolio.evaluate(state);
-        // The DB team's leaderboard uses signed INT won and DECIMAL(7,2) percent.
         if (portfolio.totalAssets().compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0
                 || portfolio.returnRate().abs().compareTo(new BigDecimal("99999.99")) > 0) {
             throw new GameException(GameException.Reason.RESULT_OUT_OF_RANGE, "최종 점수가 리더보드 저장 범위를 초과했습니다.");
@@ -107,9 +197,9 @@ public class GameService {
     }
 
     @Transactional(readOnly = true)
-public List<LeaderboardEntry> getLeaderboard() {
-    return persistence.findLeaderboard();
-}
+    public List<LeaderboardEntry> getLeaderboard() {
+        return persistence.findLeaderboard();
+    }
 
     private void validateState(GameEntity entity) {
         GameProgress progress = entity.getProgress();
