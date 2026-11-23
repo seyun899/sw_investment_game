@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.sw.investmentgame.game.domain.GameProgress.PricePoint;
+import com.sw.investmentgame.game.domain.GameProgress.Trade;
 
 public record GameProgress(
         int schemaVersion,
