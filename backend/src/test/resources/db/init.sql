@@ -36,6 +36,11 @@ CREATE TABLE leaderboard (
 CREATE VIEW vw_leaderboard AS
 SELECT id, game_id, player_name, final_price, annual_return FROM leaderboard;
 
+CREATE VIEW vw_leaderboard_game AS
+SELECT l.id AS leaderboard_id, g.id AS game_id, l.player_name, g.seed AS game_seed,
+       l.final_price, l.annual_return, g.created_at, g.ended_at
+FROM leaderboard AS l INNER JOIN games AS g ON l.game_id = g.id;
+
 CREATE VIEW vw_assets AS
 SELECT id, symbol, asset_name AS name, category, initial_price, min_change_rate, max_change_rate
 FROM assets;
@@ -46,3 +51,4 @@ GRANT SELECT, INSERT ON project_db.vw_games TO 'testapp'@'%';
 GRANT UPDATE (progress_data, ended_at) ON project_db.vw_games TO 'testapp'@'%';
 GRANT SELECT ON project_db.vw_assets TO 'testapp'@'%';
 GRANT INSERT ON project_db.vw_leaderboard TO 'testapp'@'%';
+GRANT SELECT ON project_db.vw_leaderboard_game TO 'testapp'@'%';

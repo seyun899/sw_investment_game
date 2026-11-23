@@ -581,6 +581,34 @@ class GameApiMySqlIT {
     }
 
     @Test
+    void readsLeaderboardBeforeAndAfterResultSubmissionsWithRestrictedPrivileges() throws Exception {
+        mockMvc.perform(get("/api/leaderboard"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+
+        String firstGame = createGameId();
+        finishGame(firstGame);
+        mockMvc.perform(resultRequest(firstGame, "{\"nickname\":\"첫번째\"}")).andExpect(status().isCreated());
+
+        try (var connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("UPDATE assets SET min_change_rate=100, max_change_rate=100 WHERE id=1");
+        }
+        String secondGame = createGameId();
+        mockMvc.perform(tradeRequest(secondGame, "1", "buy", 10)).andExpect(status().isOk());
+        finishGame(secondGame);
+        mockMvc.perform(resultRequest(secondGame, "{\"nickname\":\"두번째\"}")).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/leaderboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].rank").value(1))
+                .andExpect(jsonPath("$[0].nickname").value("두번째"))
+                .andExpect(jsonPath("$[0].totalAssets").value(214_700_000))
+                .andExpect(jsonPath("$[0].returnRate").value(2047.0))
+                .andExpect(jsonPath("$[1].rank").value(2))
+                .andExpect(jsonPath("$[1].nickname").value("첫번째"));
+    }
+
+    @Test
     void submitsServerValuationThroughInsertOnlyViewAndPreservesFirstNickname() throws Exception {
         try (var connection = rootConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("UPDATE assets SET min_change_rate=100, max_change_rate=100 WHERE id=1");
