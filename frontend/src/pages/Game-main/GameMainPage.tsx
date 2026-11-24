@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import AssetDetail from '../../components/Game-main/AssetDetail'
 import AssetList from '../../components/Game-main/AssetList'
 import AchievementsPanel from '../../components/Game-main/AchievementsPanel'
@@ -11,11 +11,12 @@ import NewsPanel from '../../components/Game-main/NewsPanel'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
+import DantaMiniGame from '../../components/Game-main/DantaMiniGame'
 import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
 import type { GameState } from '../../types/game'
-import { advanceGameMonth, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
+import { advanceGameMonth, cancelDanta, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
 import { getGameSummary, getMarketOverview, getPortfolioHoldings } from '../../utils/gameCalculations'
 import { getTradeEstimate } from '../../utils/gameTransactions'
 import { createGameMainState, gameMainReducer } from './gameMainState'
@@ -31,6 +32,7 @@ interface Props {
 export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) {
   const [{ game, ui }, dispatch] = useReducer(gameMainReducer, initialGame, createGameMainState)
   const [rankingVersion, setRankingVersion] = useState(0)
+  const [dantaOpen, setDantaOpen] = useState(false)
   const assets = game.assets
   const selectedAsset = assets.find((asset) => asset.id === ui.selectedAssetId)
   const catalogAsset = catalog.find((asset) => asset.symbol === selectedAsset?.symbol)
@@ -47,6 +49,21 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const [monthNotice, setMonthNotice] = useState('')
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
+
+  useEffect(() => {
+    if (!initialGame.dantaSession) return
+    let active = true
+    cancelDanta(gameId).then(({ game: updated }) => {
+      if (active) dispatch({ type: 'serverResult', game: updated, feedback: null })
+    }).catch(() => {
+      if (active) setNeedsRefresh(true)
+    })
+    return () => { active = false }
+  }, [gameId, initialGame.dantaSession])
+
+  function acceptDantaGame(updated: GameState) {
+    dispatch({ type: 'serverResult', game: updated, feedback: null })
+  }
 
   async function updateGame(kind: 'trade' | 'month', request: () => Promise<GameSession>, tradeMessage?: string) {
     if (writing.current || needsRefresh) return
@@ -94,7 +111,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     <div className="game-main-page">
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
-        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED'} />
+        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED' || dantaOpen || Boolean(game.dantaSession)} />
         {needsRefresh ? <p className="session-notice" role="alert">{refreshMessage}</p>
           : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
             {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
@@ -108,7 +125,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
         <NewsBanner event={game.marketEvent} />
         <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
-          {ui.section === '주식' && <>
+          {dantaOpen && selectedAsset ? <DantaMiniGame gameId={gameId} asset={selectedAsset} game={game}
+            onGameUpdate={acceptDantaGame} onClose={() => setDantaOpen(false)} /> : null}
+          {!dantaOpen && ui.section === '주식' && <>
           <div className="trading-layout">
             <section className="market-panel game-panel" aria-labelledby="market-heading">
               <div className="panel-heading">
@@ -133,6 +152,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
                 history={history}
                 period={ui.chartPeriod}
                 onSelectPeriod={(period) => dispatch({ type: 'selectPeriod', period })}
+                onStartDanta={() => setDantaOpen(true)}
+                dantaUsesMonth={game.dantaUsesMonth ?? 0}
+                dantaDisabled={game.status === 'FINISHED' || pending !== null || needsRefresh || (game.dantaUsesMonth ?? 0) >= 2}
               /> : <section className="asset-detail game-panel chart-placeholder">종목을 선택해 상세 정보를 확인하세요.</section>}
               <TradePanel
                 asset={selectedAsset}
@@ -158,9 +180,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}
-          {ui.section === '뉴스' && <NewsPanel game={game} />}
-          {ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
-          {ui.section === '업적' && <AchievementsPanel game={game} />}
+          {!dantaOpen && ui.section === '뉴스' && <NewsPanel game={game} />}
+          {!dantaOpen && ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
+          {!dantaOpen && ui.section === '업적' && <AchievementsPanel game={game} />}
         </main>
         <footer className="game-footer"><a href="?">시작 화면</a><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>
       </div>

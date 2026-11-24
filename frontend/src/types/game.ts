@@ -111,6 +111,16 @@ export interface GameState {
   pendingEventId: NewsEventId | null
   discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
+  dantaUsesMonth?: number
+  dantaSession?: DantaSession | null
+}
+
+export interface DantaSession {
+  assetId: string
+  initialCash: number
+  cash: number
+  unitQuantity: number
+  shares: number
 }
 
 // 시연용 생성기와 실제 API 어댑터가 같은 형태의 월별 가격 스냅샷을 반환합니다.

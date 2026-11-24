@@ -1,4 +1,4 @@
-import type { GameAsset, GameState, MarketEvent, NewsEventId, TradeSide } from '../types/game.ts'
+import type { DantaSession, GameAsset, GameState, MarketEvent, NewsEventId, TradeSide } from '../types/game.ts'
 
 export interface GameSession {
   gameId: string
@@ -12,6 +12,8 @@ type GameResponse = Pick<GameState, 'currentMonth' | 'totalMonths' | 'initialCas
   marketEvent: Omit<MarketEvent, 'eventId'> & { eventId: NewsEventId | null }
   eventHistory: { month: number; eventId: NewsEventId }[]
   portfolio: NonNullable<GameState['portfolio']>
+  dantaUsesMonth?: number
+  dantaSession?: DantaSession | null
 }
 
 export function isGameId(value: unknown): value is string {
@@ -43,13 +45,29 @@ export function submitTrade(gameId: string, assetId: string, side: TradeSide, qu
   return postGameAction(gameId, 'trades', { assetId, side, quantity })
 }
 
+export function startDanta(gameId: string, assetId: string, budget: number, quantity: number) {
+  return postGameAction(gameId, 'danta/start', { assetId, budget, quantity })
+}
+
+export function tradeDanta(gameId: string, side: TradeSide, price: number) {
+  return postGameAction(gameId, 'danta/trades', { side, price })
+}
+
+export function finishDanta(gameId: string, price: number) {
+  return postGameAction(gameId, 'danta/finish', { price })
+}
+
+export function cancelDanta(gameId: string) {
+  return postGameAction(gameId, 'danta/cancel', {})
+}
+
 export async function advanceGameMonth(gameId: string, currentMonth: number) {
   const session = await postGameAction(gameId, 'months/next', { currentMonth })
   if (session.game.currentMonth !== currentMonth + 1) throw new Error('진행된 월을 확인해 주세요.')
   return session
 }
 
-async function postGameAction(gameId: string, path: 'trades' | 'months/next', body: object) {
+async function postGameAction(gameId: string, path: string, body: object) {
   if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const response = await fetch(`/api/games/${gameId}/${path}`, {
     method: 'POST',
@@ -60,7 +78,8 @@ async function postGameAction(gameId: string, path: 'trades' | 'months/next', bo
     const error = await response.json().catch(() => null)
     const engineFailed = error?.code === 'MARKET_ENGINE_UNAVAILABLE' || error?.code === 'INVALID_MARKET_RESPONSE'
     if ((response.status >= 400 && response.status < 500) || engineFailed) {
-      const fallback = path === 'trades' ? '주문이 거절됐습니다.' : '다음 달로 진행할 수 없습니다.'
+      const fallback = path.startsWith('danta/') ? '단타 요청을 처리할 수 없습니다.'
+        : path === 'trades' ? '주문이 거절됐습니다.' : '다음 달로 진행할 수 없습니다.'
       throw new GameActionError(typeof error?.message === 'string' ? error.message : fallback)
     }
     throw new Error('게임 요청의 결과를 확인할 수 없습니다.')
@@ -87,6 +106,8 @@ async function readGameResponse(response: Response, id?: string): Promise<GameSe
     portfolio: data.portfolio,
     marketEvent: { ...data.marketEvent, eventId: data.marketEvent.eventId ?? undefined },
     discoveredEvents, pendingEventId: null, feedback: null,
+    dantaUsesMonth: Number.isInteger(data.dantaUsesMonth) ? data.dantaUsesMonth : 0,
+    dantaSession: data.dantaSession ?? null,
   }
   return { gameId: data.gameId, game }
 }

@@ -20,7 +20,9 @@ public record GameProgress(
         List<Trade> trades,
         List<MonthlyPerformance> performanceHistory,
         MarketEvent marketEvent,
-        List<OccurredEvent> eventHistory) {
+        List<OccurredEvent> eventHistory,
+        int dantaUsesMonth,
+        DantaSession dantaSession) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -35,6 +37,17 @@ public record GameProgress(
         performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
         marketEvent = marketEvent == null ? MarketEvent.initial() : marketEvent;
         eventHistory = eventHistory == null ? List.of() : List.copyOf(eventHistory);
+        if (dantaUsesMonth < 0 || dantaUsesMonth > 2) {
+            throw new IllegalArgumentException("월별 단타 횟수가 올바르지 않습니다.");
+        }
+    }
+
+    public GameProgress(int schemaVersion, int currentMonth, int totalMonths, long initialCash, long cash,
+            GameStatus status, List<Asset> assets, Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories, List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory, MarketEvent marketEvent, List<OccurredEvent> eventHistory) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories,
+                trades, performanceHistory, marketEvent, eventHistory, 0, null);
     }
 
     public GameProgress(
@@ -121,6 +134,9 @@ public record GameProgress(
     }
 
     public record PricePoint(int month, long price) {
+    }
+
+    public record DantaSession(String assetId, long initialCash, long cash, int unitQuantity, int shares) {
     }
 
     public record Trade(String id, int month, String assetId, String side, int quantity, long price, long totalAmount) {

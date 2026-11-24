@@ -14,6 +14,9 @@ public final class GameTrading {
     }
 
     public static GameProgress execute(GameProgress state, String assetId, String side, int quantity) {
+        if (state.dantaSession() != null) {
+            throw new TradeException(INVALID_TRADE, "단타 진행 중에는 일반 주식 거래를 할 수 없습니다.");
+        }
         if (assetId == null || assetId.isBlank() || !("buy".equals(side) || "sell".equals(side)) || quantity <= 0) {
             throw new TradeException(INVALID_TRADE, "종목, 거래 방향과 양의 정수 수량이 필요합니다.");
         }
@@ -63,7 +66,7 @@ public final class GameTrading {
             trades.addAll(state.trades());
             return new GameProgress(state.schemaVersion(), state.currentMonth(), state.totalMonths(),
                     state.initialCash(), cash, state.status(), state.assets(), positions, state.histories(), trades,
-                    state.performanceHistory(), state.marketEvent(), state.eventHistory());
+                    state.performanceHistory(), state.marketEvent(), state.eventHistory(), state.dantaUsesMonth(), state.dantaSession());
         } catch (ArithmeticException exception) {
             throw new TradeException(INVALID_TRADE_AMOUNT, "거래 금액 또는 보유 수량이 허용 범위를 초과했습니다.");
         }

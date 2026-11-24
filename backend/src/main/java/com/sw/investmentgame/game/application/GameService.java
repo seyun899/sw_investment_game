@@ -11,6 +11,7 @@ import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.Portfolio;
 import com.sw.investmentgame.game.domain.GameTrading;
 import com.sw.investmentgame.game.domain.GameMonthly;
+import com.sw.investmentgame.game.domain.DantaTrading;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
@@ -64,6 +65,42 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity startDanta(UUID id, String assetId, long budget, int quantity) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.start(entity.getProgress(), assetId, budget, quantity));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity tradeDanta(UUID id, String side, long price) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.trade(entity.getProgress(), side, price));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity finishDanta(UUID id, long lastPrice) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.finish(entity.getProgress(), lastPrice));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity cancelDanta(UUID id) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.cancel(entity.getProgress()));
         return entity;
     }
 

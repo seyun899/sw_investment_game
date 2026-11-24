@@ -26,6 +26,9 @@ public final class GameMonthly {
         if (state.currentMonth() != expectedMonth) {
             throw new MonthException(MONTH_MISMATCH, "이미 월이 변경되었습니다. 게임을 다시 조회해 주세요.");
         }
+        if (state.dantaSession() != null) {
+            throw new MonthException(GAME_FINISHED, "단타가 끝난 뒤 다음 달로 진행할 수 있습니다.");
+        }
     }
 
     public static GameProgress advance(GameProgress state, int expectedMonth, Map<String, Long> prices) {
