@@ -56,7 +56,7 @@ public class QuestPersistence {
                         entity.getName(),
                         entity.getDescription(),
                         entity.getConditionType(),
-                        entity.getConditionData(),
+                        entity.getTargetValue(),
                         rewardEventIds.getOrDefault(entity.getId(), List.of())
                 ))
                 .toList();

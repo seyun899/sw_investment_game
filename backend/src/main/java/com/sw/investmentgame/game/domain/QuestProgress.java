@@ -1,7 +1,5 @@
 package com.sw.investmentgame.game.domain;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import java.util.List;
 
 // 특정 게임에서 퀘스트가 어떤 상태인지 저장한다.
@@ -10,14 +8,11 @@ public record QuestProgress(
     String name,
     String description,
     String conditionType,
-    JsonNode conditionData,
+    Long targetValue,
     List<Integer> rewardEventIds,
     boolean completed
 ) {
     public QuestProgress {
-        conditionData = conditionData == null
-                ? null
-                : conditionData.deepCopy();
 
         rewardEventIds = rewardEventIds == null
                 ? List.of()
@@ -30,7 +25,7 @@ public record QuestProgress(
                 definition.name(),
                 definition.description(),
                 definition.conditionType(),
-                definition.conditionData(),
+                definition.targetValue(),
                 definition.rewardEventIds(),
                 false
         );
@@ -42,7 +37,7 @@ public record QuestProgress(
                 name,
                 description,
                 conditionType,
-                conditionData,
+                targetValue,
                 rewardEventIds,
                 true
         );

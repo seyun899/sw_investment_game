@@ -1,10 +1,5 @@
 package com.sw.investmentgame.game.persistence;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
-import com.fasterxml.jackson.databind.JsonNode;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -31,9 +26,8 @@ public class QuestEntity {
     @Column(name = "condition_type", nullable = false, length = 50)
     private String conditionType;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "condition_data", nullable = false, columnDefinition = "json")
-    private JsonNode conditionData;
+    @Column(name = "target_value", nullable = false)
+    private long targetValue;
 
     protected QuestEntity() {
     }
@@ -54,7 +48,7 @@ public class QuestEntity {
         return conditionType;
     }
 
-    public JsonNode getConditionData() {
-        return conditionData;
+    public long getTargetValue() {
+        return targetValue;
     }
 }
