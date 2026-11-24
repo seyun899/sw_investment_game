@@ -9,6 +9,7 @@ import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameResult;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.Portfolio;
+import com.sw.investmentgame.game.domain.QuestProgress;
 import com.sw.investmentgame.game.domain.GameTrading;
 import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
@@ -28,19 +29,25 @@ public class GameService {
     private final GameFactory gameFactory;
     private final GamePersistence persistence;
     private final MarketEngine marketEngine;
+    private final QuestService questService;
 
-    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine) {
+    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine, QuestService questService) {
         this.gameFactory = gameFactory;
         this.persistence = persistence;
         this.marketEngine = marketEngine;
+        this.questService = questService;
     }
 
     @Transactional
     public GameEntity create() {
         Game game = gameFactory.create();
+
+        // quests 초기화
+        List<QuestProgress> quests = questService.initialize();
+
         GameProgress progress;
         try {
-            progress = GameProgress.start(game, persistence.findAssetCatalog());
+            progress = GameProgress.start(game, persistence.findAssetCatalog(), quests);
         } catch (IllegalArgumentException exception) {
             throw new GameException(GameException.Reason.ASSET_CATALOG_UNAVAILABLE,
                     "종목 기본 데이터가 준비되지 않았습니다.");
@@ -72,13 +79,26 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+
         GameProgress progress = entity.getProgress();
+
         GameMonthly.checkCanAdvance(progress, currentMonth);
+
         int nextMonth = currentMonth + 1;
         var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
         var event = MarketEventCatalog.pickEvent(entity.getSeed(), nextMonth, progress.eventHistory());
         var adjustedPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
-        entity.updateProgress(GameMonthly.advance(progress, currentMonth, adjustedPrices, event));
+
+        // quests 목표 달성 검사를 위해 월 진행과 목표 달성 검사를 분리하기 위해 월이 진행된 GameProgress데이터를 변수에 저장한 뒤 퀘스트 평가 메서드를 실행. 이후 updateProgress() 메서드를 실행함
+        GameProgress nextProgress = GameMonthly.advance(
+            progress, currentMonth, adjustedPrices, event
+        );
+
+        // quests 평가
+        nextProgress = questService.evaluate(nextProgress);
+
+        entity.updateProgress(nextProgress);
+
         return entity;
     }
 

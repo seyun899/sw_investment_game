@@ -72,12 +72,16 @@ public final class GameMonthly {
 
         GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
                 month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                state.performanceHistory(), nextMarketEvent, nextEventHistory);
+                state.performanceHistory(), nextMarketEvent, nextEventHistory, 
+                // quests필드가 추가되어 기존 quests필드도 다시 전달
+                state.quests());
         var performanceHistory = new ArrayList<>(state.performanceHistory());
         performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
 
         return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
                 month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                performanceHistory, nextMarketEvent, nextEventHistory);
+                performanceHistory, nextMarketEvent, nextEventHistory, 
+                // quests필드가 추가되어 기존 quests필드도 다시 전달
+                state.quests());
     }
 }

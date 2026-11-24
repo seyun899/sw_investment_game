@@ -1,7 +1,17 @@
 package com.sw.investmentgame.game.persistence;
 
+import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashMap;
+
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+
+import com.sw.investmentgame.game.domain.QuestDefinition;
+
+import jakarta.persistence.EntityManager;
 
 
 
@@ -29,7 +39,7 @@ public class QuestPersistence {
 
         jdbc.query("""
                 SELECT quest_id, event_id
-                FROM quest_reward_events
+                FROM vw_quests_events
                 ORDER BY quest_id, event_id
                 """, rs -> {
             int questId = rs.getInt("quest_id");
@@ -52,4 +62,3 @@ public class QuestPersistence {
                 .toList();
     }
 }
-

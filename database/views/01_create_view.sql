@@ -64,10 +64,13 @@ FROM quests;
 
 CREATE VIEW vw_quests_events AS
 SELECT
-    q.id AS quest_id,
+    r.quest_id AS quest_id,
     m.id AS event_id,
+    m.event_name AS name,
+    m.event_description AS description,
+    m.grade,
+    m.target_category,
+    m.impact_data
 FROM quest_reward_events AS r
-LEFT JOIN quests AS q
-    ON r.quest_id = q.id
-LEFT JOIN market_events AS m
+INNER JOIN market_events AS m
     ON r.event_id = m.id;

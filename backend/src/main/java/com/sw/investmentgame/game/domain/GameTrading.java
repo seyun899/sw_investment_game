@@ -63,7 +63,9 @@ public final class GameTrading {
             trades.addAll(state.trades());
             return new GameProgress(state.schemaVersion(), state.currentMonth(), state.totalMonths(),
                     state.initialCash(), cash, state.status(), state.assets(), positions, state.histories(), trades,
-                    state.performanceHistory(), state.marketEvent(), state.eventHistory());
+                    state.performanceHistory(), state.marketEvent(), state.eventHistory(),
+                    // quests필드가 추가되어 기존 quests필드도 다시 전달
+                    state.quests());
         } catch (ArithmeticException exception) {
             throw new TradeException(INVALID_TRADE_AMOUNT, "거래 금액 또는 보유 수량이 허용 범위를 초과했습니다.");
         }

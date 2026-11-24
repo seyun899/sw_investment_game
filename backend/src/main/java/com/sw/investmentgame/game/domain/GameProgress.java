@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.sw.investmentgame.game.application.QuestService;
+import com.sw.investmentgame.game.domain.GameProgress.MarketEvent;
 
 public record GameProgress(
         int schemaVersion,
@@ -20,7 +22,11 @@ public record GameProgress(
         List<Trade> trades,
         List<MonthlyPerformance> performanceHistory,
         MarketEvent marketEvent,
-        List<OccurredEvent> eventHistory) {
+        List<OccurredEvent> eventHistory,
+
+        // 목표(퀘스트 추가)
+        List<QuestProgress> quests
+    ) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -35,6 +41,9 @@ public record GameProgress(
         performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
         marketEvent = marketEvent == null ? MarketEvent.initial() : marketEvent;
         eventHistory = eventHistory == null ? List.of() : List.copyOf(eventHistory);
+
+        // 목표(퀘스트 추가)
+        quests = quests == null ? List.of() : List.copyOf(quests);
     }
 
     public GameProgress(
@@ -49,7 +58,10 @@ public record GameProgress(
             Map<String, List<PricePoint>> histories,
             List<Trade> trades) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(), 
+                
+                // quests 필드가 추가되어 기본값을 전달
+                List.of());
     }
 
     public GameProgress(
@@ -65,10 +77,13 @@ public record GameProgress(
             List<Trade> trades,
             List<MonthlyPerformance> performanceHistory) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                performanceHistory, MarketEvent.initial(), List.of());
+                performanceHistory, MarketEvent.initial(), List.of(), 
+
+                // quests 필드가 추가되어 기본값을 전달
+                List.of());
     }
 
-    public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {
+    public static GameProgress start(Game game, List<AssetCatalogItem> catalog, List<QuestProgress> quests) {
         if (catalog.isEmpty()) {
             throw new IllegalArgumentException("종목 기본 데이터가 필요합니다.");
         }
@@ -96,11 +111,19 @@ public record GameProgress(
         }
         GameProgress initial = new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(),
+                
+                // quests 필드가 추가되어 값을 전달
+                quests
+            );
         MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
         return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(firstMonth), MarketEvent.initial(), List.of());
+                List.of(firstMonth), MarketEvent.initial(), List.of(),
+            
+                // quests 필드가 추가되어 값을 전달
+                quests
+            );
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
@@ -193,5 +216,25 @@ public record GameProgress(
                     definition.description(),
                     mappedEffects);
         }
+    }
+
+    // quests필드 하나의 값만 변경하는 것이므로 따로 메서드로 분리
+    public GameProgress withQuests(List<QuestProgress> quests) {
+        return new GameProgress(
+            schemaVersion,
+            currentMonth,
+            totalMonths,
+            initialCash,
+            cash,
+            status,
+            assets,
+            positions,
+            histories,
+            trades,
+            performanceHistory,
+            marketEvent,
+            eventHistory,
+            quests
+        );
     }
 }
