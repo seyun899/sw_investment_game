@@ -16,6 +16,12 @@ TO 'investment_app'@'%';
 GRANT SELECT ON project_db.vw_leaderboard_game
 TO 'investment_app'@'%';
 
+GRANT SELECT ON project_db.vw_quests
+TO 'investment_app'@'%';
+
+GRANT SELECT ON project_db.vw_quests_events
+TO 'investment_app'@'%';
+
 
 -- 신규 게임 생성
 GRANT INSERT ON project_db.vw_games

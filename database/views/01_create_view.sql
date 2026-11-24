@@ -52,3 +52,22 @@ SELECT
 FROM leaderboard AS l
 INNER JOIN games AS g
     ON l.game_id = g.id;
+
+CREATE VIEW vw_quests AS
+SELECT
+    id,
+    quest_name AS name,
+    quest_description AS description,
+    condition_type,
+    target_value
+FROM quests;
+
+CREATE VIEW vw_quests_events AS
+SELECT
+    q.id AS quest_id,
+    m.id AS event_id,
+FROM quest_reward_events AS r
+LEFT JOIN quests AS q
+    ON r.quest_id = q.id
+LEFT JOIN market_events AS m
+    ON r.event_id = m.id;

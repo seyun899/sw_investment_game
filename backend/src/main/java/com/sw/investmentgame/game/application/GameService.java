@@ -107,9 +107,9 @@ public class GameService {
     }
 
     @Transactional(readOnly = true)
-public List<LeaderboardEntry> getLeaderboard() {
-    return persistence.findLeaderboard();
-}
+    public List<LeaderboardEntry> getLeaderboard() {
+        return persistence.findLeaderboard();
+    }
 
     private void validateState(GameEntity entity) {
         GameProgress progress = entity.getProgress();

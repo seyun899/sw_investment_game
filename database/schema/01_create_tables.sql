@@ -45,3 +45,24 @@ CREATE TABLE leaderboard (
     FOREIGN KEY (game_id) REFERENCES games(id)
 );
 
+CREATE TABLE quests (
+    id INT AUTO_INCREMENT NOT NULL,
+    quest_name VARCHAR(100) NOT NULL,
+    quest_description TEXT,
+    condition_type VARCHAR(50) NOT NULL,
+    target_value BIGINT NOT NULL,
+    PRIMARY KEY(id)
+);
+
+CREATE TABLE quest_reward_events (
+    quest_id INT NOT NULL,
+    event_id INT NOT NULL,
+
+    PRIMARY KEY(quest_id, event_id),
+
+    CONSTRAINT fk_quest_reward_events_quest
+        FOREIGN KEY (quest_id) REFERENCES quests(id),
+
+    CONSTRAINT fk_quest_reward_events_event
+        FOREIGN KEY (event_id) REFERENCES market_events(id)
+);
