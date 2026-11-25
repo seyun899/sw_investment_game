@@ -3,6 +3,28 @@ export type AssetCategory =
 export type AssetFilter = string
 export type TradeSide = 'buy' | 'sell'
 
+export type AugmentEffectType = 'CATEGORY_RATE_BONUS' | 'CASH_BONUS' | 'ALL_RATE_BONUS'
+
+export interface AugmentOption {
+  id: string
+  title: string
+  description: string
+  effectType: AugmentEffectType
+  targetCategory: string | null
+  value: number
+  durationMonths: number
+}
+
+export interface ActiveAugment {
+  id: string
+  title: string
+  description: string
+  effectType: AugmentEffectType
+  targetCategory: string | null
+  value: number
+  remainingMonths: number
+}
+
 export interface GameAsset {
   id: string
   name: string
@@ -25,7 +47,6 @@ export interface AssetDetailData {
 
 export interface Position {
   quantity: number
-  // 계산 시 반올림하지 않습니다. 일부 매도 후에도 이 값을 그대로 유지합니다.
   averagePrice: number
 }
 
@@ -111,9 +132,11 @@ export interface GameState {
   pendingEventId: NewsEventId | null
   discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
+  pendingAugments: AugmentOption[]
+  activeAugments: ActiveAugment[]
+  newsTriggerCount: number
 }
 
-// 시연용 생성기와 실제 API 어댑터가 같은 형태의 월별 가격 스냅샷을 반환합니다.
 export interface MarketUpdate {
   month: number
   prices: Record<string, number>

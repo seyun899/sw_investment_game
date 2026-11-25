@@ -110,11 +110,15 @@ public class GameService {
             return entity;
         }
 
-        List<ActiveAugment> updatedActive = new ArrayList<>(progress.activeAugments());
+        List<ActiveAugment> updatedActive = new ArrayList<>(
+                progress.activeAugments().stream()
+                        .map(ActiveAugment::decrementMonth)
+                        .filter(aug -> !aug.isExpired())
+                        .toList());
         long updatedCash = progress.cash();
         if (!progress.pendingAugments().isEmpty()) {
             if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
-                throw new IllegalArgumentException("선택할 증강 ID를 지정해 주세요.");
+                throw new IllegalArgumentException("선택한 증강 ID를 지정해 주세요.");
             }
             AugmentOption chosen = progress.pendingAugments().stream()
                     .filter(opt -> opt.id().equals(selectedAugmentId))
@@ -139,10 +143,7 @@ public class GameService {
         var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
                 progress.assets(), marketPrices, updatedActive, surprise);
 
-        List<ActiveAugment> nextActive = updatedActive.stream()
-                .map(ActiveAugment::decrementMonth)
-                .filter(aug -> !aug.isExpired())
-                .toList();
+        List<ActiveAugment> nextActive = List.copyOf(updatedActive);
 
         int nextTriggerCount = progress.newsTriggerCount() + (SpecialEventCatalog.isNewsTrigger(event) ? 1 : 0);
         boolean triggerSpecial = nextTriggerCount >= SpecialEventCatalog.NEWS_TRIGGER_THRESHOLD;
