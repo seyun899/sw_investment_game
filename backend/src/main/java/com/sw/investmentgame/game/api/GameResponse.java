@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.sw.investmentgame.game.domain.ActiveAugment;
+import com.sw.investmentgame.game.domain.AugmentOption;
 import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.Portfolio;
@@ -25,7 +27,10 @@ public record GameResponse(
         Portfolio portfolio,
         List<GameProgress.MonthlyPerformance> performanceHistory,
         GameProgress.MarketEvent marketEvent,
-        List<GameProgress.OccurredEvent> eventHistory) {
+        List<GameProgress.OccurredEvent> eventHistory,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount) {
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = entity.getProgress();
@@ -36,7 +41,8 @@ public record GameResponse(
                 state.initialCash(), state.cash(), state.status(), state.assets().stream()
                         .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
                 state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory(),
-                state.marketEvent(), state.eventHistory());
+                state.marketEvent(), state.eventHistory(), state.pendingAugments(), state.activeAugments(),
+                state.newsTriggerCount());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

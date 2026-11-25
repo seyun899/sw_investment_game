@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.sw.investmentgame.game.domain.GameProgress.PricePoint;
+import com.sw.investmentgame.game.domain.GameProgress.Trade;
 
 public record GameProgress(
         int schemaVersion,
@@ -20,7 +22,10 @@ public record GameProgress(
         List<Trade> trades,
         List<MonthlyPerformance> performanceHistory,
         MarketEvent marketEvent,
-        List<OccurredEvent> eventHistory) {
+        List<OccurredEvent> eventHistory,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -35,6 +40,9 @@ public record GameProgress(
         performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
         marketEvent = marketEvent == null ? MarketEvent.initial() : marketEvent;
         eventHistory = eventHistory == null ? List.of() : List.copyOf(eventHistory);
+        pendingAugments = pendingAugments == null ? List.of() : List.copyOf(pendingAugments);
+        activeAugments = activeAugments == null ? List.of() : List.copyOf(activeAugments);
+        newsTriggerCount = Math.max(0, newsTriggerCount);
     }
 
     public GameProgress(
@@ -49,7 +57,7 @@ public record GameProgress(
             Map<String, List<PricePoint>> histories,
             List<Trade> trades) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
     }
 
     public GameProgress(
@@ -65,7 +73,25 @@ public record GameProgress(
             List<Trade> trades,
             List<MonthlyPerformance> performanceHistory) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                performanceHistory, MarketEvent.initial(), List.of());
+                performanceHistory, MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
+    }
+
+    public GameProgress(
+            int schemaVersion,
+            int currentMonth,
+            int totalMonths,
+            long initialCash,
+            long cash,
+            GameStatus status,
+            List<Asset> assets,
+            Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories,
+            List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory,
+            MarketEvent marketEvent,
+            List<OccurredEvent> eventHistory) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, marketEvent, eventHistory, List.of(), List.of(), 0);
     }
 
     public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {
@@ -96,11 +122,11 @@ public record GameProgress(
         }
         GameProgress initial = new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
         MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
         return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(firstMonth), MarketEvent.initial(), List.of());
+                List.of(firstMonth), MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
@@ -116,7 +142,6 @@ public record GameProgress(
         }
     }
 
-    // MySQL JSON numeric values may round fractions to double precision.
     public record Position(int quantity, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal averagePrice) {
     }
 
