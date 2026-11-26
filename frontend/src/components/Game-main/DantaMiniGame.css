@@ -16,6 +16,17 @@
 .danta-fields label { display: flex; flex-direction: column; gap: 6px; color: #d9defd; font-size: 12px; font-weight: 700; }
 .danta-fields label span { color: var(--muted); font-size: 10px; font-weight: 400; }
 .danta-fields input { min-height: 42px; border: 2px solid var(--border-light); padding: 8px 11px; background: var(--panel-inset); color: var(--text); font: inherit; }
+.danta-setup-price { display: flex; flex-direction: column; gap: 8px; margin: 20px 0; border: 2px solid var(--border-muted); padding: 14px; background: var(--panel-inset); }
+.danta-setup-price span, .danta-trade-preview > span { color: var(--muted); font-size: 12px; }
+.danta-setup-price strong { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; }
+.danta-presets { display: flex; gap: 6px; }
+.danta-presets button { flex: 1; min-height: 34px; border: 2px solid var(--border-light); padding: 5px; background: var(--row-bg); color: var(--text); font: inherit; font-size: 12px; }
+.danta-presets button[aria-pressed="true"] { border-color: var(--cyan); background: #176478; }
+.danta-presets button:disabled { opacity: .45; cursor: not-allowed; }
+.danta-trade-preview { display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--border-muted); padding: 12px; background: var(--panel-inset); overflow-wrap: anywhere; }
+.danta-trade-preview strong { color: var(--yellow); font-size: 13px; line-height: 1.6; }
+.danta-trade-preview small { color: #ffaaa3; font-size: 11px; line-height: 1.6; }
+.danta-order-row > span:first-child small { display: block; margin-top: 6px; font-size: 11px; }
 .danta-primary, .danta-secondary, .danta-buy, .danta-sell { min-height: 43px; border: 3px solid; padding: 8px 14px; font: inherit; font-weight: 700; }
 .danta-primary { border-color: #fff0a0; background: var(--yellow); color: #1b1930; box-shadow: 3px 3px 0 #8f761c; }
 .danta-secondary { border-color: var(--border-light); background: var(--row-bg); color: var(--text); }

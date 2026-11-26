@@ -34,6 +34,9 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
   const latestGame = useRef(game)
   latestGame.current = game
   const maxBudget = game.cash
+  const setupQuantity = Number(quantity)
+  const setupTradeAmount = asset.price * setupQuantity
+  const validSetupQuantity = Number.isSafeInteger(setupQuantity) && setupQuantity > 0 && Number.isSafeInteger(setupTradeAmount)
   const totalAssetValue = session ? session.cash + session.shares * price : 0
   const profit = session ? totalAssetValue - session.initialCash : 0
   const chart = useMemo(() => {
@@ -59,15 +62,18 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
 
   useEffect(() => {
     if (startedAt === null || result) return
-    const timer = window.setInterval(() => {
+    let frame: number
+    const updateTimer = () => {
       const nextRemaining = Math.max(0, DURATION_MS - (Date.now() - startedAt))
       setRemainingMs(nextRemaining)
       if (nextRemaining === 0 && !ending.current) {
         ending.current = true
         void finishAt(latestPrice.current)
       }
-    }, 200)
-    return () => window.clearInterval(timer)
+      if (nextRemaining > 0) frame = window.requestAnimationFrame(updateTimer)
+    }
+    frame = window.requestAnimationFrame(updateTimer)
+    return () => window.cancelAnimationFrame(frame)
   // finishAt is stable for this active run; latest price is read from ref below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startedAt, result])
@@ -156,13 +162,29 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
 
     {!session && !result ? <div className="danta-setup">
       <div className="danta-setup-copy"><span>MINI GAME</span><h3>60초 단타에 도전하세요</h3>
+        <div className="danta-setup-price"><span>선택 종목 현재가</span><strong>{formatWon(asset.price)}</strong></div>
         <p>기존 보유 주식과 분리된 단타 계좌로 거래합니다. 수수료와 슬리피지는 적용되지 않습니다.</p>
         <p>이번 달 남은 기회: <strong>{Math.max(0, 2 - (game.dantaUsesMonth ?? 0))}회</strong></p></div>
       <div className="danta-fields">
         <label>시작 자금 <span>보유 현금 {formatWon(maxBudget)}</span>
           <input type="number" min="1" max={maxBudget} step="1" value={budget} onChange={event => setBudget(event.target.value)} placeholder="사용할 금액" disabled={busy} /></label>
+        <div className="danta-presets" role="group" aria-label="보유 현금 비율로 시작 자금 설정">
+          {[25, 50, 75, 100].map(percent => {
+            const amount = Math.floor(maxBudget * percent / 100)
+            return <button key={percent} type="button" disabled={busy || amount <= 0} aria-pressed={budget !== '' && Number(budget) === amount}
+              onClick={() => setBudget(String(amount))}>{percent}%</button>
+          })}
+        </div>
         <label>매수·매도 1회당 수량
           <input type="number" min="1" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} disabled={busy} /></label>
+        <div className="danta-presets" role="group" aria-label="1회 거래 수량 설정">
+          {[1, 5, 10].map(unit => <button key={unit} type="button" disabled={busy} aria-pressed={Number(quantity) === unit}
+            onClick={() => setQuantity(String(unit))}>{unit}주</button>)}
+        </div>
+        <div className="danta-trade-preview" aria-live="polite"><span>현재가 기준 1회 거래 금액</span>
+          <strong>{validSetupQuantity ? `${formatNumber(setupQuantity)}주 × ${formatWon(asset.price)} = ${formatWon(setupTradeAmount)}` : '올바른 수량을 입력해 주세요.'}</strong>
+          {validSetupQuantity && Number(budget) > 0 && setupTradeAmount > Number(budget) && <small>설정한 시작 자금으로는 현재가에 1회 매수할 수 없습니다.</small>}
+        </div>
         <button className="danta-primary" type="button" disabled={busy || (game.dantaUsesMonth ?? 0) >= 2 || maxBudget <= 0} onClick={() => void begin()}>{busy ? '준비 중…' : '단타 시작'}</button>
         <button className="danta-secondary" type="button" onClick={onClose} disabled={busy}>돌아가기</button>
       </div>
@@ -184,7 +206,7 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
           <text x="12" y="242">{formatNumber(Math.min(...prices))}원</text>
         </svg><div className="danta-chart-caption"><span>시작 {formatWon(asset.price)}</span><span>최근 60초 가격 흐름</span><span>{formatWon(price)}</span></div>
       </div>
-      <div className="danta-order-row"><span>1회 주문 수량 <strong>{formatNumber(session.unitQuantity)}주</strong></span>
+      <div className="danta-order-row"><span>1회 주문 수량 <strong>{formatNumber(session.unitQuantity)}주</strong><small>현재가 기준 {formatWon(price * session.unitQuantity)}</small></span>
         <button type="button" className="danta-buy" disabled={busy || remainingMs === 0 || session.cash < price * session.unitQuantity} onClick={() => void execute('buy')}>매수 {formatNumber(session.unitQuantity)}주</button>
         <button type="button" className="danta-sell" disabled={busy || remainingMs === 0 || session.shares < session.unitQuantity} onClick={() => void execute('sell')}>매도 {formatNumber(session.unitQuantity)}주</button>
         {busy && <span className="danta-order-status" role="status">주문 처리 중…</span>}
