@@ -21,6 +21,7 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
   const [prices, setPrices] = useState<number[]>([asset.price])
   const [remainingMs, setRemainingMs] = useState(DURATION_MS)
   const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [countdown, setCountdown] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ profit: number; amount: number } | null>(null)
@@ -44,6 +45,17 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
       y: height - pad - ((value - low) / span) * (height - pad * 2),
     })).map(point => `${point.x},${point.y}`).join(' ')
   }, [prices])
+
+  useEffect(() => {
+    if (countdown === null) return
+    const timer = window.setTimeout(() => {
+      if (countdown === 1) {
+        setCountdown(null)
+        setStartedAt(Date.now())
+      } else setCountdown(countdown - 1)
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [countdown])
 
   useEffect(() => {
     if (startedAt === null || result) return
@@ -87,14 +99,14 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
     try {
       const { game: updated } = await startDanta(gameId, asset.id, amount, unit)
       onGameUpdate(updated)
-      setPrices([asset.price]); setRemainingMs(DURATION_MS); setStartedAt(Date.now())
+      setPrices([asset.price]); setRemainingMs(DURATION_MS); setCountdown(3)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '단타를 시작하지 못했습니다.')
     } finally { setBusy(false) }
   }
 
   async function execute(side: TradeSide) {
-    if (!latestSession.current || busy || result || remainingMs === 0 || ending.current) return
+    if (!latestSession.current || startedAt === null || busy || result || remainingMs === 0 || ending.current) return
     setBusy(true); setError('')
     try {
       const { game: updated } = await tradeDanta(gameId, side, price)
@@ -139,7 +151,7 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
     <header className="danta-header">
       <div><span className="danta-kicker">GALAXY EXCHANGE / DAY TRADING</span><h2>{asset.name} <small>{asset.symbol}</small></h2></div>
       <div className="danta-header-meta"><span>이번 달 기회 <b>{game.dantaUsesMonth ?? 0}/2</b></span>
-        {session && !result && <span className="danta-timer" role="timer" aria-label={`남은 시간 ${timeLabel}`}>{timeLabel}</span>}</div>
+        {session && !result && startedAt !== null && <span className="danta-timer" role="timer" aria-label={`남은 시간 ${timeLabel}`}>{timeLabel}</span>}</div>
     </header>
 
     {!session && !result ? <div className="danta-setup">
@@ -156,7 +168,9 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
       </div>
     </div> : null}
 
-    {session && !result ? <>
+    {session && !result && countdown !== null && <div className="danta-countdown" role="status" aria-live="assertive">잠시 후 시작합니다<strong>{countdown}</strong></div>}
+
+    {session && !result && startedAt !== null ? <>
       <div className="danta-market-strip"><div><span>현재가</span><strong className={isUp ? 'up' : 'down'}>{formatWon(price)}</strong></div>
         <div><span>시작가 대비</span><strong className={isUp ? 'up' : 'down'}>{((price / asset.price - 1) * 100).toFixed(2)}%</strong></div>
         <div><span>단타 계좌 현금</span><strong>{formatWon(session.cash)}</strong></div>

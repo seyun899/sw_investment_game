@@ -6,6 +6,8 @@
 .danta-header-meta { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 12px; }
 .danta-header-meta b { margin-left: 5px; color: var(--yellow); }
 .danta-timer { min-width: 86px; padding: 6px 9px; border: 2px solid #ff8581; background: #351c3c; color: #ffaaa3; font: 700 21px/1.2 monospace; text-align: center; font-variant-numeric: tabular-nums; }
+.danta-countdown { display: flex; min-height: 390px; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--text); font-size: 18px; }
+.danta-countdown strong { color: var(--yellow); font: 700 72px/1 monospace; }
 .danta-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); gap: 28px; align-items: center; max-width: 900px; min-height: 390px; margin: auto; padding: 28px; }
 .danta-setup-copy h3, .danta-result h3 { margin: 10px 0; color: var(--yellow); font-size: 23px; }
 .danta-setup-copy p { max-width: 460px; margin-top: 12px; color: var(--muted); line-height: 1.8; }
