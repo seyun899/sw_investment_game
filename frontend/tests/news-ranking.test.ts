@@ -24,15 +24,8 @@ test('방산·엔터 종목에 상세 데이터가 있고 뉴스 이벤트의 ID
   }
 })
 
-test('뉴스 이벤트마다 공개할 카드 이미지가 존재한다', (context) => {
+test('뉴스 이벤트마다 공개할 카드 이미지가 존재한다', () => {
   const missing = newsEvents.filter((event) => !existsSync(new URL(event.image))).map((event) => event.id)
-  const pendingArtwork = new Set([
-    'alien-invasion-declaration', 'energy-curfew', 'asteroid-strike', 'currency-adoption', 'modular-habitat',
-    'defense-drill', 'quantum-communication', 'zero-g-sports-league', 'asteroid-deflection-test',
-  ])
-  if (missing.length > 0 && missing.every((id) => pendingArtwork.has(id))) {
-    context.todo(`원본 이미지 추가 대기: ${missing.join(', ')}`)
-  }
   assert.deepEqual(missing, [])
 })
 
