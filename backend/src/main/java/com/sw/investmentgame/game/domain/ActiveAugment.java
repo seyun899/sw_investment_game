@@ -1,7 +1,9 @@
 package com.sw.investmentgame.game.domain;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+@JsonIgnoreProperties("expired")
 public record ActiveAugment(
         String id,
         String title,

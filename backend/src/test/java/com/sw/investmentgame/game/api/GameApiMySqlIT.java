@@ -715,9 +715,29 @@ class GameApiMySqlIT {
                 .characterEncoding(StandardCharsets.UTF_8).content(body);
     }
 
-    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder monthRequest(String id, String month) {
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder monthRequest(String id, String month) throws Exception {
+        var state = objectMapper.readTree(loadGame(id));
+        String selectedId = null;
+        if (state.get("status").asText().equals("PLAYING") && month.equals(state.get("currentMonth").asText())) {
+            if (state.path("pendingAugments").isEmpty()) {
+                String prepared = mockMvc.perform(post("/api/games/" + id + "/months/next")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":" + month + "}"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                state = objectMapper.readTree(prepared);
+            }
+            // Keep valuation tests focused on their two fixture categories (energy and ETF).
+            for (var option : state.path("pendingAugments")) {
+                if (option.path("effectType").asText().equals("CATEGORY_RATE_BONUS")
+                        && !option.path("targetCategory").asText().equals("에너지")) {
+                    selectedId = option.path("id").asText();
+                    break;
+                }
+            }
+            if (selectedId == null) throw new AssertionError("Expected a category augment unrelated to fixture assets");
+        }
         return post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"currentMonth\":" + month + ",\"seed\":0,\"prices\":{\"1\":1}}");
+                .content("{\"currentMonth\":" + month + ",\"seed\":0,\"prices\":{\"1\":1}"
+                        + (selectedId == null ? "" : ",\"selectedAugmentId\":\"" + selectedId + "\"") + "}");
     }
 
     private static HttpServer startEngineStub() {
@@ -776,7 +796,12 @@ class GameApiMySqlIT {
     private String createGameId() throws Exception {
         String body = mockMvc.perform(post("/api/games")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body).get("gameId").asText();
+        String id = objectMapper.readTree(body).get("gameId").asText();
+        mockMvc.perform(post("/api/games/" + id + "/months/next")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(1))
+                .andExpect(jsonPath("$.pendingAugments.length()").value(3));
+        return id;
     }
 
     private String loadGame(String id) throws Exception {

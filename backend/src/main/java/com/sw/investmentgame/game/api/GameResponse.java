@@ -29,7 +29,10 @@ public record GameResponse(
         GameProgress.MarketEvent marketEvent,
         List<GameProgress.OccurredEvent> eventHistory,
         int dantaUsesMonth,
-        GameProgress.DantaSession dantaSession) {
+        GameProgress.DantaSession dantaSession,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount) {
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = entity.getProgress();
@@ -40,7 +43,8 @@ public record GameResponse(
                 state.initialCash(), state.cash(), state.status(), state.assets().stream()
                         .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
                 state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory(),
-                state.marketEvent(), state.eventHistory(), state.dantaUsesMonth(), state.dantaSession());
+                state.marketEvent(), state.eventHistory(), state.dantaUsesMonth(), state.dantaSession(),
+                state.pendingAugments(), state.activeAugments(), state.newsTriggerCount());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

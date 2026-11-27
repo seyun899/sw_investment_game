@@ -14,7 +14,6 @@ import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameResult;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.GameTrading;
-import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.DantaTrading;
 import com.sw.investmentgame.game.domain.LeaderboardEntry;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
@@ -131,7 +130,7 @@ public class GameService {
                     progress.initialCash(), progress.cash(), progress.status(),
                     progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                     progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
+                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount());
             entity.updateProgress(waitingState);
             return entity;
         }
@@ -143,7 +142,7 @@ public class GameService {
                     progress.initialCash(), progress.cash(), progress.status(),
                     progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                     progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
+                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount());
             entity.updateProgress(waitingState);
             return entity;
         }
@@ -192,7 +191,7 @@ public class GameService {
                 progress.initialCash(), updatedCash, progress.status(),
                 progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                 progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                List.of(), nextActive, finalTriggerCount);
+                progress.dantaUsesMonth(), progress.dantaSession(), List.of(), nextActive, finalTriggerCount);
 
         GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, finalPrices, event);
 
@@ -205,7 +204,7 @@ public class GameService {
                     advanced.initialCash(), advanced.cash(), nextStatus,
                     advanced.assets(), advanced.positions(), advanced.histories(), advanced.trades(),
                     advanced.performanceHistory(), advanced.marketEvent(), advanced.eventHistory(),
-                    List.of(), advanced.activeAugments(), advanced.newsTriggerCount());
+                    0, null, List.of(), advanced.activeAugments(), advanced.newsTriggerCount());
         }
 
         entity.updateProgress(advanced);
