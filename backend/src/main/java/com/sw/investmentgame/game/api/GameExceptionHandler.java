@@ -47,7 +47,7 @@ public class GameExceptionHandler {
         HttpStatus status = switch (exception.getReason()) {
             case INVALID_TRADE, INVALID_TRADE_AMOUNT -> HttpStatus.BAD_REQUEST;
             case ASSET_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INSUFFICIENT_CASH, INSUFFICIENT_HOLDINGS, GAME_FINISHED -> HttpStatus.CONFLICT;
+            case INSUFFICIENT_CASH, INSUFFICIENT_HOLDINGS, GAME_FINISHED, AUGMENT_REQUIRED -> HttpStatus.CONFLICT;
             case INVALID_GAME_STATE -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return ResponseEntity.status(status)
@@ -56,6 +56,9 @@ public class GameExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleInvalidBody(HttpServletRequest request) {
+        if (request.getRequestURI().endsWith("/augments/select")) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_AUGMENT", "월과 증강 ID를 담은 JSON 객체가 필요합니다."));
+        }
         if (request.getRequestURI().endsWith("/result")) {
             return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_NICKNAME", "닉네임을 담은 JSON 객체가 필요합니다."));
         }
@@ -68,8 +71,8 @@ public class GameExceptionHandler {
     @ExceptionHandler(MonthException.class)
     public ResponseEntity<ErrorResponse> handleMonthException(MonthException exception) {
         HttpStatus status = switch (exception.getReason()) {
-            case INVALID_MONTH -> HttpStatus.BAD_REQUEST;
-            case MONTH_MISMATCH, GAME_FINISHED -> HttpStatus.CONFLICT;
+            case INVALID_MONTH, INVALID_AUGMENT -> HttpStatus.BAD_REQUEST;
+            case MONTH_MISMATCH, GAME_FINISHED, AUGMENT_REQUIRED -> HttpStatus.CONFLICT;
             case INVALID_GAME_STATE -> HttpStatus.INTERNAL_SERVER_ERROR;
             case INVALID_MARKET_RESPONSE -> HttpStatus.BAD_GATEWAY;
             case MARKET_ENGINE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;

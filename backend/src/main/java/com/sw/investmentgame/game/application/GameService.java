@@ -1,23 +1,18 @@
 package com.sw.investmentgame.game.application;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import com.sw.investmentgame.game.domain.ActiveAugment;
-import com.sw.investmentgame.game.domain.AugmentOption;
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
-import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameResult;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.GameTrading;
+import com.sw.investmentgame.game.domain.GameTurn;
 import com.sw.investmentgame.game.domain.LeaderboardEntry;
-import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.domain.Portfolio;
-import com.sw.investmentgame.game.domain.SpecialEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
@@ -82,95 +77,21 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         GameProgress progress = entity.getProgress();
-        GameMonthly.checkCanAdvance(progress, currentMonth);
-
-        int nextMonth = currentMonth + 1;
-
-        if (progress.pendingAugments().isEmpty() && selectedAugmentId != null && !selectedAugmentId.isBlank()) {
-            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
-            GameProgress waitingState = new GameProgress(
-                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
-                    progress.initialCash(), progress.cash(), progress.status(),
-                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
-                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
-            entity.updateProgress(waitingState);
-            return entity;
-        }
-
-        if (progress.pendingAugments().isEmpty() && selectedAugmentId == null) {
-            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
-            GameProgress waitingState = new GameProgress(
-                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
-                    progress.initialCash(), progress.cash(), progress.status(),
-                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
-                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
-            entity.updateProgress(waitingState);
-            return entity;
-        }
-
-        List<ActiveAugment> updatedActive = new ArrayList<>(
-                progress.activeAugments().stream()
-                        .map(ActiveAugment::decrementMonth)
-                        .filter(aug -> !aug.isExpired())
-                        .toList());
-        long updatedCash = progress.cash();
-        if (!progress.pendingAugments().isEmpty()) {
-            if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
-                throw new IllegalArgumentException("선택한 증강 ID를 지정해 주세요.");
-            }
-            AugmentOption chosen = progress.pendingAugments().stream()
-                    .filter(opt -> opt.id().equals(selectedAugmentId))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
-            if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
-                updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
-            } else if (chosen.durationMonths() > 0) {
-                updatedActive.add(chosen.toActive());
-            }
-        }
-
-        var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
-        var event = MarketEventCatalog.pickEvent(entity.getSeed(), nextMonth, progress.eventHistory());
-        var marketPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
-
-        var surprise = SpecialEventCatalog.rollSurpriseEvent(entity.getSeed(), nextMonth);
-        if (surprise != null && surprise.mode() == SpecialEventCatalog.SurpriseMode.STANDALONE && surprise.cashDelta() != 0L) {
-            updatedCash = Math.max(0L, Math.addExact(updatedCash, surprise.cashDelta()));
-        }
-
-        var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
-                progress.assets(), marketPrices, updatedActive, surprise);
-
-        List<ActiveAugment> nextActive = List.copyOf(updatedActive);
-
-        int nextTriggerCount = progress.newsTriggerCount() + (SpecialEventCatalog.isNewsTrigger(event) ? 1 : 0);
-        boolean triggerSpecial = nextTriggerCount >= SpecialEventCatalog.NEWS_TRIGGER_THRESHOLD;
-        int finalTriggerCount = triggerSpecial ? 0 : nextTriggerCount;
-
-        GameProgress cashApplied = new GameProgress(
-                progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
-                progress.initialCash(), updatedCash, progress.status(),
-                progress.assets(), progress.positions(), progress.histories(), progress.trades(),
-                progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                List.of(), nextActive, finalTriggerCount);
-
-        GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, finalPrices, event);
-
-        if (triggerSpecial) {
-            var special = SpecialEventCatalog.disasterSpecialEvent();
-            int skippedMonth = Math.min(GameProgress.TOTAL_MONTHS, advanced.currentMonth() + special.extraMonthsSkipped());
-            GameStatus nextStatus = skippedMonth >= GameProgress.TOTAL_MONTHS ? GameStatus.FINISHED : advanced.status();
-            advanced = new GameProgress(
-                    advanced.schemaVersion(), skippedMonth, advanced.totalMonths(),
-                    advanced.initialCash(), advanced.cash(), nextStatus,
-                    advanced.assets(), advanced.positions(), advanced.histories(), advanced.trades(),
-                    advanced.performanceHistory(), advanced.marketEvent(), advanced.eventHistory(),
-                    List.of(), advanced.activeAugments(), advanced.newsTriggerCount());
-        }
+        // Compatibility for earlier clients; selection is now a distinct, same-month action.
+        GameProgress advanced = selectedAugmentId == null
+                ? GameTurn.advance(progress, entity.getSeed(), currentMonth, marketEngine::calculate)
+                : GameTurn.selectAugment(progress, currentMonth, selectedAugmentId);
 
         entity.updateProgress(advanced);
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity selectAugment(UUID id, int currentMonth, String selectedAugmentId) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(GameTurn.selectAugment(entity.getProgress(), currentMonth, selectedAugmentId));
         return entity;
     }
 

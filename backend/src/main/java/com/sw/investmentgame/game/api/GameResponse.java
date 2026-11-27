@@ -30,7 +30,9 @@ public record GameResponse(
         List<GameProgress.OccurredEvent> eventHistory,
         List<AugmentOption> pendingAugments,
         List<ActiveAugment> activeAugments,
-        int newsTriggerCount) {
+        int newsTriggerCount,
+        EventChainResponse eventChain,
+        boolean canTrade) {
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = entity.getProgress();
@@ -42,7 +44,8 @@ public record GameResponse(
                         .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
                 state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory(),
                 state.marketEvent(), state.eventHistory(), state.pendingAugments(), state.activeAugments(),
-                state.newsTriggerCount());
+                state.newsTriggerCount(), EventChainResponse.from(state),
+                state.status() == GameStatus.PLAYING && state.pendingAugments().isEmpty());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

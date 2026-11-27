@@ -25,7 +25,8 @@ public record GameProgress(
         List<OccurredEvent> eventHistory,
         List<AugmentOption> pendingAugments,
         List<ActiveAugment> activeAugments,
-        int newsTriggerCount) {
+        int newsTriggerCount,
+        EventChainProgress eventChain) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
@@ -43,6 +44,7 @@ public record GameProgress(
         pendingAugments = pendingAugments == null ? List.of() : List.copyOf(pendingAugments);
         activeAugments = activeAugments == null ? List.of() : List.copyOf(activeAugments);
         newsTriggerCount = Math.max(0, newsTriggerCount);
+        eventChain = eventChain == null ? EventChainProgress.empty() : eventChain;
     }
 
     public GameProgress(
@@ -92,6 +94,44 @@ public record GameProgress(
             List<OccurredEvent> eventHistory) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
                 performanceHistory, marketEvent, eventHistory, List.of(), List.of(), 0);
+    }
+
+    // Schema-v1 compatibility. The old counter cannot identify any actual news.
+    public GameProgress(int schemaVersion, int currentMonth, int totalMonths, long initialCash, long cash,
+            GameStatus status, List<Asset> assets, Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories, List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory, MarketEvent marketEvent, List<OccurredEvent> eventHistory,
+            List<AugmentOption> pendingAugments, List<ActiveAugment> activeAugments, int newsTriggerCount) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories,
+                trades, performanceHistory, marketEvent, eventHistory, pendingAugments, activeAugments,
+                newsTriggerCount, EventChainProgress.empty());
+    }
+
+    public GameProgress withTurnState(long nextCash, List<AugmentOption> pending, List<ActiveAugment> active,
+            EventChainProgress chain) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, nextCash, status,
+                assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory,
+                pending, active, newsTriggerCount, chain);
+    }
+
+    public GameProgress withTrade(long nextCash, Map<String, Position> nextPositions, List<Trade> nextTrades) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, nextCash, status,
+                assets, nextPositions, histories, nextTrades, performanceHistory, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain);
+    }
+
+    public GameProgress withMonthlySnapshot(int month, List<Asset> nextAssets,
+            Map<String, List<PricePoint>> nextHistories, MarketEvent nextEvent, List<OccurredEvent> nextEvents) {
+        return new GameProgress(schemaVersion, month, totalMonths, initialCash, cash,
+                month == TOTAL_MONTHS ? GameStatus.FINISHED : GameStatus.PLAYING,
+                nextAssets, positions, nextHistories, trades, performanceHistory, nextEvent, nextEvents,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain);
+    }
+
+    public GameProgress withPerformanceHistory(List<MonthlyPerformance> performance) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performance, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain);
     }
 
     public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {

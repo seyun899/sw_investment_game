@@ -1,3 +1,4 @@
+import { readEventChain } from '../utils/eventChain.ts'
 import type {
   ActiveAugment,
   AugmentOption,
@@ -25,6 +26,8 @@ type GameResponse = Pick<
   portfolio: NonNullable<GameState['portfolio']>
   pendingAugments?: AugmentOption[]
   activeAugments?: ActiveAugment[]
+  eventChain?: GameState['eventChain']
+  canTrade?: boolean
   newsTriggerCount?: number
 }
 
@@ -59,21 +62,27 @@ export function submitTrade(gameId: string, assetId: string, side: TradeSide, qu
   return postGameAction(gameId, 'trades', { assetId, side, quantity })
 }
 
-export async function advanceGameMonth(
-  gameId: string,
-  currentMonth: number,
-  selectedAugmentId?: string,
-) {
-  const payload = selectedAugmentId ? { currentMonth, selectedAugmentId } : { currentMonth }
-  const session = await postGameAction(gameId, 'months/next', payload)
-  const waitingForAugment = session.game.pendingAugments.length > 0
-  if (!waitingForAugment && session.game.currentMonth !== currentMonth + 1) {
+export async function advanceGameMonth(gameId: string, currentMonth: number) {
+  const session = await postGameAction(gameId, 'months/next', { currentMonth })
+  const transition = session.game.eventChain.lastTransition
+  const skipped = transition?.extraMonthsSkipped ?? 0
+  if (session.game.currentMonth !== currentMonth + 1 + skipped
+    || (session.game.eventChain.news.length > 0 && !transition)
+    || (transition && (transition.fromMonth !== currentMonth || transition.toMonth !== session.game.currentMonth))) {
     throw new Error('진행된 월을 확인해 주세요.')
   }
   return session
 }
 
-async function postGameAction(gameId: string, path: 'trades' | 'months/next', body: object) {
+export async function selectGameAugment(gameId: string, currentMonth: number, selectedAugmentId: string) {
+  const session = await postGameAction(gameId, 'augments/select', { currentMonth, selectedAugmentId })
+  if (session.game.currentMonth !== currentMonth || session.game.pendingAugments.length > 0) {
+    throw new Error('증강 선택 결과를 확인해 주세요.')
+  }
+  return session
+}
+
+async function postGameAction(gameId: string, path: 'trades' | 'months/next' | 'augments/select', body: object) {
   if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const response = await fetch(`/api/games/${gameId}/${path}`, {
     method: 'POST',
@@ -102,7 +111,8 @@ async function readGameResponse(response: Response, id?: string): Promise<GameSe
     || !Array.isArray(data.eventHistory)
     || !Array.isArray(data.portfolio?.holdings)
     || !Number.isSafeInteger(data.cash)
-    || !Number.isInteger(data.currentMonth)
+    || !Number.isInteger(data.currentMonth) || data.currentMonth < 1 || data.currentMonth > 12
+    || data.totalMonths !== 12 || (data.status === 'FINISHED') !== (data.currentMonth === 12)
     || !data.marketEvent
     || !data.positions
     || !data.histories
@@ -135,6 +145,8 @@ async function readGameResponse(response: Response, id?: string): Promise<GameSe
     feedback: null,
     pendingAugments: Array.isArray(data.pendingAugments) ? data.pendingAugments : [],
     activeAugments: Array.isArray(data.activeAugments) ? data.activeAugments : [],
+    eventChain: readEventChain(data.eventChain, data.currentMonth),
+    canTrade: data.canTrade ?? (data.status === 'PLAYING' && !(data.pendingAugments?.length)),
     newsTriggerCount: typeof data.newsTriggerCount === 'number' ? data.newsTriggerCount : 0,
   }
   return { gameId: data.gameId, game }

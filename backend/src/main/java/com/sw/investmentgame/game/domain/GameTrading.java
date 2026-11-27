@@ -20,6 +20,9 @@ public final class GameTrading {
         if (state.status() != GameStatus.PLAYING) {
             throw new TradeException(GAME_FINISHED, "종료된 게임에서는 거래할 수 없습니다.");
         }
+        if (!state.pendingAugments().isEmpty()) {
+            throw new TradeException(AUGMENT_REQUIRED, "이번 달 증강을 먼저 선택해 주세요.");
+        }
         var asset = state.assets().stream().filter(item -> item.id().equals(assetId)).findFirst()
                 .orElseThrow(() -> new TradeException(ASSET_NOT_FOUND, "게임의 종목을 찾을 수 없습니다."));
         if (asset.price() <= 0 || state.cash() < 0) {
@@ -61,9 +64,7 @@ public final class GameTrading {
             trades.add(new GameProgress.Trade(UUID.randomUUID().toString(), state.currentMonth(), assetId,
                     side, quantity, asset.price(), amount));
             trades.addAll(state.trades());
-            return new GameProgress(state.schemaVersion(), state.currentMonth(), state.totalMonths(),
-                    state.initialCash(), cash, state.status(), state.assets(), positions, state.histories(), trades,
-                    state.performanceHistory(), state.marketEvent(), state.eventHistory());
+            return state.withTrade(cash, positions, trades);
         } catch (ArithmeticException exception) {
             throw new TradeException(INVALID_TRADE_AMOUNT, "거래 금액 또는 보유 수량이 허용 범위를 초과했습니다.");
         }

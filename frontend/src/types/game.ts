@@ -117,6 +117,42 @@ export interface TradeFeedback {
   message: string
 }
 
+export interface TriggerNews {
+  id: string
+  title: string | null
+  description: string | null
+  discoveredMonth: number | null
+}
+
+export interface SpecialOccurrence {
+  eventId: string
+  month: number
+  newsIds: string[]
+  effects: Array<{ category: string; rate: number }>
+  cashDelta: number
+  extraMonthsSkipped: number
+  priceChanges: Array<{ assetId: string; before: number; after: number }>
+}
+
+export interface SpecialChain {
+  id: string
+  requiredNewsIds: string[]
+  discoveredCount: number
+  title: string | null
+  description: string | null
+  occurrence: SpecialOccurrence | null
+}
+
+export interface EventChainState {
+  news: TriggerNews[]
+  chains: SpecialChain[]
+  surpriseHistory: Array<{
+    eventId: string; month: number; title: string; description: string
+    targetCategory: string | null; rateDelta: number; cashDelta: number
+  }>
+  lastTransition: { fromMonth: number; toMonth: number; extraMonthsSkipped: number } | null
+}
+
 export interface GameState {
   status?: 'PLAYING' | 'FINISHED'
   portfolio?: Omit<GameSummary, 'currentMonth' | 'totalMonths' | 'initialCash'> & { holdings: PortfolioHolding[] }
@@ -135,6 +171,8 @@ export interface GameState {
   pendingAugments: AugmentOption[]
   activeAugments: ActiveAugment[]
   newsTriggerCount: number
+  eventChain: EventChainState
+  canTrade?: boolean
 }
 
 export interface MarketUpdate {

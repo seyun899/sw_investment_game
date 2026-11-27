@@ -5,6 +5,7 @@ on:
     branches:
       - feature/backend
       - 'feature/be-*'
+      - feature/special-event-chain
     paths:
       - 'backend/**'
       - 'market-engine/**'

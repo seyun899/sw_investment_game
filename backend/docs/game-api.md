@@ -1,5 +1,7 @@
 # 게임 생성·조회 API
 
+뉴스·특수 이벤트·증강 선택의 추가 계약은 [special-event-chain-api.md](special-event-chain-api.md)를 참조합니다. 기존 응답에 `eventChain`과 `canTrade`를 추가합니다.
+
 ## 실행 조건
 
 - Java 21, MySQL 8.4

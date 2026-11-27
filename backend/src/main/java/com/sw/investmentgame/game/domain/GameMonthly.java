@@ -70,14 +70,10 @@ public final class GameMonthly {
             nextEventHistory.add(GameProgress.OccurredEvent.from(month, eventDefinition));
         }
 
-        GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                state.performanceHistory(), nextMarketEvent, nextEventHistory);
+        GameProgress nextState = state.withMonthlySnapshot(month, assets, histories, nextMarketEvent, nextEventHistory);
         var performanceHistory = new ArrayList<>(state.performanceHistory());
         performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
 
-        return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                performanceHistory, nextMarketEvent, nextEventHistory);
+        return nextState.withPerformanceHistory(performanceHistory);
     }
 }

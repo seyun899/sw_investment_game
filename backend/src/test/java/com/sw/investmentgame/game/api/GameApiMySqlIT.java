@@ -1,5 +1,6 @@
 package com.sw.investmentgame.game.api;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -482,12 +483,9 @@ class GameApiMySqlIT {
     }
 
     @Test
-    void exactlyElevenAdvancesFinishGameAndSetEndTime() throws Exception {
+    void settlementsReachTwelveIncludingForcedMonthsAndSetEndTime() throws Exception {
         String id = createGameId();
-        for (int month = 1; month <= 11; month++) {
-            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.currentMonth").value(month + 1));
-        }
+        finishGame(id);
         mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.status").value("FINISHED"))
                 .andExpect(jsonPath("$.histories['1'].length()").value(12));
         mockMvc.perform(monthRequest(id, "12")).andExpect(status().isConflict())
@@ -602,8 +600,8 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].rank").value(1))
                 .andExpect(jsonPath("$[0].nickname").value("두번째"))
-                .andExpect(jsonPath("$[0].totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$[0].returnRate").value(2047.0))
+                .andExpect(jsonPath("$[0].totalAssets").value(204_800_000 + objectMapper.readTree(loadGame(secondGame)).path("cash").intValue()))
+                .andExpect(jsonPath("$[0].returnRate").value(objectMapper.readTree(loadGame(secondGame)).path("portfolio").path("returnRate").doubleValue()))
                 .andExpect(jsonPath("$[1].rank").value(2))
                 .andExpect(jsonPath("$[1].nickname").value("첫번째"));
     }
@@ -616,14 +614,17 @@ class GameApiMySqlIT {
         String id = createGameId();
         mockMvc.perform(tradeRequest(id, "1", "buy", 10)).andExpect(status().isOk());
         finishGame(id);
+        int expectedTotal = 204_800_000 + objectMapper.readTree(loadGame(id)).path("cash").intValue();
+        double expectedReturn = BigDecimal.valueOf(expectedTotal - 10_000_000L).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(10_000_000), 2, java.math.RoundingMode.HALF_UP).doubleValue();
         String nickname = "🚀".repeat(49) + "별";
         String request = objectMapper.writeValueAsString(java.util.Map.of("nickname", "　" + nickname + " ",
                 "totalAssets", 1, "returnRate", -100));
         mockMvc.perform(resultRequest(id, request)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.gameId").value(id))
                 .andExpect(jsonPath("$.nickname").value(nickname))
-                .andExpect(jsonPath("$.totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$.returnRate").value(2047.0));
+                .andExpect(jsonPath("$.totalAssets").value(expectedTotal))
+                .andExpect(jsonPath("$.returnRate").value(expectedReturn));
         mockMvc.perform(resultRequest(id, "{\"nickname\":\"교체\"}")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESULT_ALREADY_SUBMITTED"));
 
@@ -633,8 +634,8 @@ class GameApiMySqlIT {
             try (var rows = statement.executeQuery()) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getString(1)).isEqualTo(nickname);
-                assertThat(rows.getInt(2)).isEqualTo(214_700_000);
-                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo("2047.00");
+                assertThat(rows.getInt(2)).isEqualTo(expectedTotal);
+                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo(BigDecimal.valueOf(expectedReturn));
                 assertThat(rows.next()).isFalse();
             }
         }
@@ -705,8 +706,19 @@ class GameApiMySqlIT {
     }
 
     private void finishGame(String id) throws Exception {
-        for (int month = 1; month <= 11; month++) {
-            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk());
+        while (true) {
+            var state = objectMapper.readTree(loadGame(id));
+            if (state.path("status").asText().equals("FINISHED")) return;
+            if (!state.path("pendingAugments").isEmpty()) {
+                JsonNode choice = null;
+                for (var option : state.path("pendingAugments")) {
+                    if (!option.path("effectType").asText().equals("CASH_BONUS")) { choice = option; break; }
+                }
+                mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("currentMonth", state.path("currentMonth").asInt(),
+                                "selectedAugmentId", choice.path("id").asText())))).andExpect(status().isOk());
+            }
+            mockMvc.perform(monthRequest(id, state.path("currentMonth").asText())).andExpect(status().isOk());
         }
     }
 
