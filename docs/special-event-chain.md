@@ -144,3 +144,5 @@
 ## 로컬 한글 데이터 후속 수정
 
 초기 종목 SQL에 SET NAMES utf8mb4를 명시하고, 이미 깨진 종목 48개와 게임 1개의 이름·분류를 백업 후 복구했습니다. 거래·진행·가격 이력은 API 응답 비교로 보존을 확인했습니다. 다음 결산부터 정상 카테고리 효과가 적용되며 과거 가격은 재계산하지 않습니다. [원인·복구 방법·검증](../backend/docs/catalog-encoding.md)을 참조하세요.
+
+한글 수정 코드 d73f5f6의 검증: 복구 로직 3개 테스트 통과. 같은 로컬 MySQL에서 Latin-1 입력 오류를 임시 테이블로 재현하고 수정 SQL의 UTF-8 입력을 확인했습니다. [Backend CI](https://github.com/seyun899/sw_investment_game/actions/runs/45970267045)는 단위 52개·MySQL 통합 70개·엔진 12개가 통과했고, [Compose CI](https://github.com/seyun899/sw_investment_game/actions/runs/45970266610)는 빈 DB의 한글 이름·분류와 전체 게임 진행 검증까지 통과했습니다.
