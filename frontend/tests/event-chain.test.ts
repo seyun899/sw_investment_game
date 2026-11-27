@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createElement } from 'react'
+import { createElement, isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import type { EventChainState } from '../src/types/game.ts'
 import { advanceGameMonth, getGameSession, selectGameAugment } from '../src/services/games.ts'
-import { emptyEventChain, getChainConnections, readAcknowledgements, readEventChain } from '../src/utils/eventChain.ts'
+import { emptyEventChain, getChainConnections, getNewsRelations, readAcknowledgements, readEventChain } from '../src/utils/eventChain.ts'
 import { createInitialGameState } from '../src/utils/gameState.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { validateTrade } from '../src/utils/gameTransactions.ts'
+import type { ChainSelection } from '../src/pages/Game-main/gameUi.ts'
 
 const id = '11111111-2222-4333-8444-555555555555'
 const hidden: EventChainState = {
@@ -97,7 +99,7 @@ test('연출 확인 기록은 게임별로 복원하고 잘못된 저장 데이�
 test('실제 관계도는 공통 뉴스 노드 하나와 복수 연결선을 렌더링하고 미발견 정보를 숨긴다', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
-    const { default: Panel } = await server.ssrLoadModule('/src/components/Game-main/SpecialEventsPanel.tsx')
+    const { default: Panel } = await server.ssrLoadModule('/src/components/Game-main/NewsConnectionsPanel.tsx')
     const { default: Archive } = await server.ssrLoadModule('/src/components/Game-main/TriggerNewsArchive.tsx')
     const { default: Details } = await server.ssrLoadModule('/src/components/Game-main/SpecialEventDetails.tsx')
     let game = { ...createInitialGameState(), eventChain: hidden }
@@ -140,7 +142,7 @@ test('뉴스는 발견한 소식의 본문을 바로 보여주고 이벤트 카�
     assert.match(html, /<p>최근 소식의 전체 본문입니다\.<\/p>/u)
     assert.ok(html.indexOf('최근 도착한 소식') < html.indexOf('처음 도착한 소식'))
     assert.match(html, /특수 이벤트 2개와 연결/)
-    assert.match(html, /특수 이벤트 연결 보기/)
+    assert.match(html, /뉴스 관계도 전체 보기/)
     assert.doesNotMatch(html, /미발견 제목|미발견 본문|<details|news-card-back|돌발 이벤트 기록|이벤트 등급/)
     const notice = renderToStaticMarkup(createElement(Notifications, { game, gameId: id, onOpenNews: () => {} }))
     assert.match(notice, /뉴스 보기/)
@@ -148,5 +150,82 @@ test('뉴스는 발견한 소식의 본문을 바로 보여주고 이벤트 카�
     const empty = renderToStaticMarkup(createElement(Archive, { game: { ...game, eventChain: hidden } }))
     assert.match(empty, /아직 도착한 소식이 없습니다/)
     assert.doesNotMatch(empty, /signal-news-card /)
+  } finally { await server.close() }
+})
+
+interface ClickableProps { children?: ReactNode; className?: string; onClick?: () => void }
+function findButton(node: ReactNode, className: string): ReactElement<ClickableProps> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findButton(child, className)
+      if (found) return found
+    }
+  } else if (isValidElement<ClickableProps>(node)) {
+    if (node.type === 'button' && node.props.className === className) return node
+    return findButton(node.props.children, className)
+  }
+}
+
+test('뉴스 카드와 연결 사건에서 뉴스 탭 관계도의 해당 노드로 이동하고 게임 기록은 유지한다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+  try {
+    const { default: Card } = await server.ssrLoadModule('/src/components/Game-main/SignalNewsCard.tsx')
+    const { default: Panel } = await server.ssrLoadModule('/src/components/Game-main/NewsPanel.tsx')
+    const game = { ...createInitialGameState(), eventChain: completed() }
+    let state = createGameMainState(game)
+    const open = (selection: ChainSelection | null) => { state = gameMainReducer(state, { type: 'openNewsConnections', selection }) }
+    const news = game.eventChain.news[1]
+    const card = Card({ news, number: 2, connections: getNewsRelations(game, news.id), latest: true,
+      onOpenNews: () => open({ kind: 'news', id: news.id }), onOpenEvent: (id: string) => open({ kind: 'event', id }) })
+    const newsLink = findButton(card, 'signal-card-open')
+    assert.ok(newsLink)
+    newsLink.props.onClick!()
+    assert.equal(state.ui.section, '뉴스')
+    assert.equal(state.ui.newsView, 'connections')
+    assert.deepEqual(state.ui.newsSelection, { kind: 'news', id: 'b' })
+    assert.equal(state.game, game)
+    const render = () => renderToStaticMarkup(createElement(Panel, { game, view: state.ui.newsView, selection: state.ui.newsSelection,
+      onSelectNode: open, onSelectView: () => {} }))
+    let html = render()
+    assert.match(html, /뉴스 관계도/)
+    assert.match(html, /data-news-node="b"[^>]*class="signal-node is-found is-selected"/)
+    assert.equal((html.match(/data-news-id="b"/g) ?? []).length, 2)
+    assert.match(html, /<h3>공개 소식 b<\/h3>/)
+    assert.doesNotMatch(html, /special-catalog-grid/)
+    findButton(card, 'signal-relation-button')!.props.onClick!()
+    assert.deepEqual(state.ui.newsSelection, { kind: 'event', id: 'x' })
+    html = render()
+    assert.match(html, /data-event-node="x"[^>]*class="special-node is-complete is-selected"/)
+    state = gameMainReducer(state, { type: 'selectNewsView', view: 'feed' })
+    assert.equal(state.ui.newsView, 'feed')
+    assert.equal(state.game, game)
+  } finally { await server.close() }
+})
+
+test('특수 이벤트는 사건별 카드 아래 필요 뉴스를 표시하고 미발견 제목과 미발생 효과를 숨긴다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+  try {
+    const { default: Panel } = await server.ssrLoadModule('/src/components/Game-main/SpecialEventsPanel.tsx')
+    const partial = structuredClone(hidden)
+    partial.news[0] = { id: 'a', title: '발견한 소식 a', description: '설명', discoveredMonth: 1 }
+    partial.chains[0].discoveredCount = 1
+    partial.chains[1].title = '미발생 사건의 비밀 제목'
+    partial.chains[1].description = '미발생 사건의 비밀 설명'
+    const game = { ...createInitialGameState(), eventChain: partial }
+    let html = renderToStaticMarkup(createElement(Panel, { game, onOpenNews: () => {} }))
+    assert.equal((html.match(/class="special-catalog-card /g) ?? []).length, 2)
+    assert.equal((html.match(/class="special-required-news"/g) ?? []).length, 5)
+    assert.equal((html.match(/<strong>\?\?\?<\/strong>/g) ?? []).length, 4)
+    assert.match(html, /발견한 소식 a/)
+    assert.match(html, /뉴스 조건 1\/3/)
+    assert.doesNotMatch(html, /미발생 사건의 비밀|사건과 적용 효과 보기|chain-lines|영향 카테고리/)
+    const relations = getNewsRelations(game, 'b')
+    assert.deepEqual(relations.map(item => item.label), ['미지의 사건 01', '미지의 사건 02'])
+    const onlySecond = { eventChain: { ...partial, chains: [{ ...partial.chains[0], requiredNewsIds: ['a'] }, partial.chains[1]] } }
+    assert.equal(getNewsRelations(onlySecond, 'b')[0].label, '미지의 사건 02')
+    html = renderToStaticMarkup(createElement(Panel, { game: { ...game, eventChain: completed() }, onOpenNews: () => {} }))
+    assert.match(html, /발생 사건 x/)
+    assert.equal((html.match(/사건과 적용 효과 보기/g) ?? []).length, 2)
+    assert.doesNotMatch(html, /<strong>\?\?\?<\/strong>/)
   } finally { await server.close() }
 })

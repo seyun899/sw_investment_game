@@ -1,4 +1,4 @@
-import type { EventChainState, GameState } from '../types/game.ts'
+import type { EventChainState, GameState, SpecialChain } from '../types/game.ts'
 
 export const emptyEventChain = (): EventChainState => ({ news: [], chains: [], surpriseHistory: [], lastTransition: null })
 
@@ -46,6 +46,16 @@ export function readEventChain(value: EventChainState | undefined, currentMonth:
 
 export function getChainConnections(game: Pick<GameState, 'eventChain'>) {
   return game.eventChain.chains.flatMap(chain => chain.requiredNewsIds.map(newsId => ({ newsId, eventId: chain.id })))
+}
+
+export function getSpecialEventLabel(chain: SpecialChain, number: number) {
+  return chain.occurrence ? chain.title ?? `특수 이벤트 ${String(number).padStart(2, '0')}`
+    : `미지의 사건 ${String(number).padStart(2, '0')}`
+}
+
+export function getNewsRelations(game: Pick<GameState, 'eventChain'>, newsId: string) {
+  return game.eventChain.chains.map((chain, index) => ({ chain, number: index + 1, label: getSpecialEventLabel(chain, index + 1) }))
+    .filter(({ chain }) => chain.requiredNewsIds.includes(newsId))
 }
 
 export interface EventAcknowledgements { events: string[]; news: string[] }

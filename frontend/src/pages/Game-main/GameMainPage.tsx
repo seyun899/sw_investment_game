@@ -8,7 +8,7 @@ import GameNavigation from '../../components/Game-main/GameNavigation'
 import MarketOverview from '../../components/Game-main/MarketOverview'
 import NewsBanner from '../../components/Game-main/NewsBanner'
 import EventsPanel from '../../components/Game-main/EventsPanel'
-import TriggerNewsArchive from '../../components/Game-main/TriggerNewsArchive'
+import NewsPanel from '../../components/Game-main/NewsPanel'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
@@ -117,7 +117,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · 결산 {aug.remainingMonths}회 남음</span>
           ))}
         </div>
-        <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectSection', section: '뉴스' })}>
+        <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectNewsView', view: 'feed' })}>
           {pendingAugments.length > 0 && <AugmentChoiceDialog key={game.currentMonth}
             month={game.currentMonth} augments={pendingAugments} busy={pending !== null} blocked={needsRefresh}
             notice={needsRefresh ? refreshMessage : monthNotice} onConfirm={selectAugment}
@@ -186,11 +186,13 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}
-          {ui.section === '뉴스' && <TriggerNewsArchive game={game} onOpenConnections={() => dispatch({ type: 'selectSection', section: '특수 이벤트' })} />}
+          {ui.section === '뉴스' && <NewsPanel game={game} view={ui.newsView} selection={ui.newsSelection}
+            onSelectView={view => dispatch({ type: 'selectNewsView', view })}
+            onSelectNode={selection => dispatch({ type: 'openNewsConnections', selection })} />}
           {ui.section === '이벤트' && <EventsPanel game={game} />}
           {ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
-          {ui.section === '특수 이벤트' && <SpecialEventsPanel game={game} />}
+          {ui.section === '특수 이벤트' && <SpecialEventsPanel game={game} onOpenNews={id => dispatch({ type: 'openNewsConnections', selection: { kind: 'news', id } })} />}
         </main>
         <footer className="game-footer"><a href="?">시작 화면</a><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>
       </div>
