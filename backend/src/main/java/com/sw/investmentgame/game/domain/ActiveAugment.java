@@ -1,6 +1,7 @@
 package com.sw.investmentgame.game.domain;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public record ActiveAugment(
         String id,
@@ -27,6 +28,7 @@ public record ActiveAugment(
                 Math.max(0, remainingMonths - 1));
     }
 
+    @JsonIgnore
     public boolean isExpired() {
         return remainingMonths <= 0;
     }

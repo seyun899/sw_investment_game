@@ -186,6 +186,23 @@ class EventChainTest {
     }
 
     @Test
+    void activeAugmentJsonRoundTripsAndIgnoresLegacyDerivedExpiredField() throws Exception {
+        var mapper = new ObjectMapper();
+        var state = initial(9);
+        var active = new ActiveAugment("saved", "저장된 증강", "두 번 적용", AugmentOption.EffectType.ALL_RATE_BONUS,
+                null, new BigDecimal("0.01"), 2);
+        state = state.withTurnState(state.cash(), List.of(), List.of(active), state.eventChain());
+        String json = mapper.writeValueAsString(state);
+        assertThat(json).doesNotContain("expired");
+        assertThat(mapper.readValue(json, GameProgress.class)).isEqualTo(state);
+        ObjectNode old = mapper.valueToTree(state);
+        ((ObjectNode) old.path("activeAugments").get(0)).put("expired", false);
+        var restored = mapper.treeToValue(old, GameProgress.class);
+        assertThat(restored.activeAugments()).containsExactly(active);
+        assertThat(GameTurn.advance(restored, 9, 1, FLAT).activeAugments().getFirst().remainingMonths()).isEqualTo(1);
+    }
+
+    @Test
     void savesRoundTripAndOldCountersNeverBecomeNewsAndHiddenApiDoesNotLeakTitles() throws Exception {
         var mapper = new ObjectMapper();
         var state = initial(9);
