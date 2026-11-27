@@ -26,6 +26,9 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ profit: number; amount: number } | null>(null)
   const ending = useRef(false)
+  const [settlementPrice, setSettlementPrice] = useState<number | null>(null)
+  const settling = useRef(false)
+  const pendingTrade = useRef<Promise<void> | null>(null)
   const price = prices.at(-1) ?? asset.price
   const latestPrice = useRef(price)
   latestPrice.current = price
@@ -61,13 +64,13 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
   }, [countdown])
 
   useEffect(() => {
-    if (startedAt === null || result) return
+    if (startedAt === null || result || settlementPrice !== null) return
     let frame: number
     const updateTimer = () => {
+      if (ending.current) return
       const nextRemaining = Math.max(0, DURATION_MS - (Date.now() - startedAt))
       setRemainingMs(nextRemaining)
       if (nextRemaining === 0 && !ending.current) {
-        ending.current = true
         void finishAt(latestPrice.current)
       }
       if (nextRemaining > 0) frame = window.requestAnimationFrame(updateTimer)
@@ -76,11 +79,12 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
     return () => window.cancelAnimationFrame(frame)
   // finishAt is stable for this active run; latest price is read from ref below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startedAt, result])
+  }, [startedAt, result, settlementPrice])
 
   useEffect(() => {
-    if (startedAt === null || result) return
+    if (startedAt === null || result || settlementPrice !== null) return
     const tick = window.setInterval(() => {
+      if (ending.current) return
       setPrices(current => {
         const last = current.at(-1) ?? asset.price
         const noise = (Math.random() - 0.48) * 0.009
@@ -89,7 +93,7 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
       })
     }, 500)
     return () => window.clearInterval(tick)
-  }, [asset.price, startedAt, result])
+  }, [asset.price, startedAt, result, settlementPrice])
 
   async function begin() {
     const amount = Number(budget), unit = Number(quantity)
@@ -114,27 +118,36 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
   async function execute(side: TradeSide) {
     if (!latestSession.current || startedAt === null || busy || result || remainingMs === 0 || ending.current) return
     setBusy(true); setError('')
-    try {
+    const order = (async () => { try {
       const { game: updated } = await tradeDanta(gameId, side, price)
+      latestSession.current = updated.dantaSession
+      latestGame.current = updated
       onGameUpdate(updated)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '주문을 처리하지 못했습니다.')
-    } finally { setBusy(false) }
+    } finally { if (!ending.current) setBusy(false) } })()
+    pendingTrade.current = order
+    await order
+    pendingTrade.current = null
   }
 
   async function finishAt(lastPrice: number) {
-    const activeSession = latestSession.current
-    if (!activeSession) return
+    if (settling.current || result) return
+    settling.current = true
+    ending.current = true
+    setSettlementPrice(lastPrice)
     setBusy(true); setError('')
+    await pendingTrade.current
+    const activeSession = latestSession.current
+    if (!activeSession) { settling.current = false; setBusy(false); return }
     try {
       const { game: updated } = await finishDanta(gameId, lastPrice)
       const amount = updated.cash - latestGame.current.cash
       onGameUpdate(updated)
       setResult({ amount, profit: amount - activeSession.initialCash })
     } catch (cause) {
-      ending.current = false
       setError(cause instanceof Error ? cause.message : '단타 정산에 실패했습니다. 다시 시도해 주세요.')
-    } finally { setBusy(false) }
+    } finally { settling.current = false; setBusy(false) }
   }
 
   async function cancel() {
@@ -207,9 +220,9 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
         </svg><div className="danta-chart-caption"><span>시작 {formatWon(asset.price)}</span><span>최근 60초 가격 흐름</span><span>{formatWon(price)}</span></div>
       </div>
       <div className="danta-order-row"><span>1회 주문 수량 <strong>{formatNumber(session.unitQuantity)}주</strong><small>현재가 기준 {formatWon(price * session.unitQuantity)}</small></span>
-        <button type="button" className="danta-buy" disabled={busy || remainingMs === 0 || session.cash < price * session.unitQuantity} onClick={() => void execute('buy')}>매수 {formatNumber(session.unitQuantity)}주</button>
-        <button type="button" className="danta-sell" disabled={busy || remainingMs === 0 || session.shares < session.unitQuantity} onClick={() => void execute('sell')}>매도 {formatNumber(session.unitQuantity)}주</button>
-        {busy && <span className="danta-order-status" role="status">주문 처리 중…</span>}
+        <button type="button" className="danta-buy" disabled={busy || settlementPrice !== null || remainingMs === 0 || session.cash < price * session.unitQuantity} onClick={() => void execute('buy')}>매수 {formatNumber(session.unitQuantity)}주</button>
+        <button type="button" className="danta-sell" disabled={busy || settlementPrice !== null || remainingMs === 0 || session.shares < session.unitQuantity} onClick={() => void execute('sell')}>매도 {formatNumber(session.unitQuantity)}주</button>
+        {busy && <span className="danta-order-status" role="status">{settlementPrice !== null ? '정산 중…' : '주문 처리 중…'}</span>}
       </div>
     </> : null}
 
@@ -218,6 +231,9 @@ export default function DantaMiniGame({ gameId, asset, game, onGameUpdate, onClo
       <p className="danta-price-note">{asset.name}의 {game.currentMonth}월 종가가 {formatWon(price)}으로 반영되었습니다.</p>
       <button className="danta-primary" type="button" onClick={onClose}>종목 상세로 돌아가기</button></div>}
     {error && <p className="danta-error" role="alert">{error}</p>}
-    {session && !result && <button className="danta-abort" type="button" disabled={busy} onClick={() => void cancel()}>그만두기 · 시작 자금 반환</button>}
+    {session && !result && <button className="danta-abort" type="button" disabled={busy}
+      onClick={() => startedAt === null ? void cancel() : void finishAt(settlementPrice ?? latestPrice.current)}>
+      {startedAt === null ? '시작 취소 · 시작 자금 반환' : settlementPrice !== null ? '현재가 정산 다시 시도' : '그만두기 · 현재가로 정산'}
+    </button>}
   </section>
 }
