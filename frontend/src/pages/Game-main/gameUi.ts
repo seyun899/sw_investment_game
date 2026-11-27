@@ -4,7 +4,7 @@ import { QUANTITY_ERROR } from '../../utils/gameTransactions.ts'
 
 export type ChartPeriod = 3 | 6 | 'all'
 export type PortfolioTab = 'holdings' | 'history'
-export type GameSection = '주식' | '뉴스' | '랭킹' | '업적' | '특수 이벤트'
+export type GameSection = '주식' | '뉴스' | '이벤트' | '랭킹' | '업적' | '특수 이벤트'
 
 // 화면 선택만 관리합니다. 거래·시장 상태는 별도 GameState가 소유합니다.
 export interface GameUiState {

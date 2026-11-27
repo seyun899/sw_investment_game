@@ -95,7 +95,7 @@ test('연출 확인 기록은 게임별로 복원하고 잘못된 저장 데이�
 })
 
 test('실제 관계도는 공통 뉴스 노드 하나와 복수 연결선을 렌더링하고 미발견 정보를 숨긴다', async () => {
-  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
     const { default: Panel } = await server.ssrLoadModule('/src/components/Game-main/SpecialEventsPanel.tsx')
     const { default: Archive } = await server.ssrLoadModule('/src/components/Game-main/TriggerNewsArchive.tsx')
@@ -119,5 +119,34 @@ test('실제 관계도는 공통 뉴스 노드 하나와 복수 연결선을 렌
     assert.match(html, /-6%/)
     assert.match(html, /1개월/)
     assert.match(html, /100 → 94원/)
+  } finally { await server.close() }
+})
+
+test('뉴스는 발견한 소식의 본문을 바로 보여주고 이벤트 카드·미발견 정보와 분리한다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+  try {
+    const { default: Archive } = await server.ssrLoadModule('/src/components/Game-main/TriggerNewsArchive.tsx')
+    const { default: Notifications } = await server.ssrLoadModule('/src/components/Game-main/TurnNotifications.tsx')
+    const eventChain = structuredClone(hidden)
+    eventChain.news = [
+      { id: 'a', title: '처음 도착한 소식', description: '첫 번째 소식의 전체 본문입니다.', discoveredMonth: 1 },
+      { id: 'b', title: '최근 도착한 소식', description: '최근 소식의 전체 본문입니다.', discoveredMonth: 3 },
+      { id: 'c', title: '미발견 제목', description: '미발견 본문', discoveredMonth: null },
+    ]
+    const game = { ...createInitialGameState(), eventChain }
+    const html = renderToStaticMarkup(createElement(Archive, { game, onOpenConnections: () => {} }))
+    assert.equal((html.match(/class="signal-news-card /g) ?? []).length, 2)
+    assert.match(html, /<h3[^>]*>최근 도착한 소식<\/h3>/)
+    assert.match(html, /<p>최근 소식의 전체 본문입니다\.<\/p>/u)
+    assert.ok(html.indexOf('최근 도착한 소식') < html.indexOf('처음 도착한 소식'))
+    assert.match(html, /특수 이벤트 2개와 연결/)
+    assert.match(html, /특수 이벤트 연결 보기/)
+    assert.doesNotMatch(html, /미발견 제목|미발견 본문|<details|news-card-back|돌발 이벤트 기록|이벤트 등급/)
+    const notice = renderToStaticMarkup(createElement(Notifications, { game, gameId: id, onOpenNews: () => {} }))
+    assert.match(notice, /뉴스 보기/)
+    assert.doesNotMatch(notice, /최근 소식의 전체 본문|처음 도착한 소식|<details/)
+    const empty = renderToStaticMarkup(createElement(Archive, { game: { ...game, eventChain: hidden } }))
+    assert.match(empty, /아직 도착한 소식이 없습니다/)
+    assert.doesNotMatch(empty, /signal-news-card /)
   } finally { await server.close() }
 })

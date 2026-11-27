@@ -56,18 +56,8 @@
 .chain-price-details summary { cursor: pointer; }
 .chain-price-details ul { display: grid; gap: 8px; max-height: 220px; overflow: auto; margin-top: 12px; }
 .chain-price-details li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-.trigger-news-list { display: grid; gap: 10px; }
-.trigger-news-item { border: 2px solid var(--border-muted); background: var(--panel-inset); }
-.trigger-news-item summary { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; cursor: pointer; padding: 16px; }
-.trigger-news-item summary > span { color: var(--cyan); font-size: 12px; }
-.trigger-news-item summary > strong { font-size: 13px; }
-.trigger-news-item small { color: var(--muted); margin-left: auto; font-size: 10px; }
-.trigger-news-item p { padding: 0 16px 16px; color: var(--muted); line-height: 1.9; }
 .new-signals { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin: 16px 0; padding: 16px 20px; border-color: var(--cyan); }
-.new-signals strong { display: block; margin: 5px 0 10px; }
-.new-signals details { color: var(--muted); margin-top: 5px; }
-.new-signals summary { cursor: pointer; color: var(--cyan); }
-.new-signals p { padding: 8px 0; max-width: 700px; }
+.new-signals strong { display: block; margin-top: 5px; }
 .special-event-dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100svh - 36px); overflow: auto; padding: 0; margin: auto; border: 3px solid var(--yellow); background: #151a3d; color: #e9e9fc; box-shadow: 8px 8px 0 #05081c; }
 .special-event-dialog::backdrop { background: #040617df; }
 .special-event-stage { padding: 28px; }

@@ -75,7 +75,7 @@ test('선택 변경·취소·자동 발생·재발생과 잘못된 월 응답에
 
 test('탭을 전환해도 거래·선택·공개 기록이 유지되며 업적은 실제 성공한 행동으로 달성한다', () => {
   let state = createGameMainState()
-  for (const section of ['뉴스', '랭킹', '업적', '주식'] as const) {
+  for (const section of ['뉴스', '이벤트', '특수 이벤트', '랭킹', '업적', '주식'] as const) {
     const game = state.game
     state = gameMainReducer(state, { type: 'selectSection', section })
     assert.equal(state.ui.section, section)

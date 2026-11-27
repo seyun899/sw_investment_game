@@ -1,9 +1,10 @@
-type PixelIconName = 'planet' | 'meteor' | 'arrow' | 'sparkle'
+type PixelIconName = 'planet' | 'meteor' | 'arrow' | 'sparkle' | 'news'
 
 const paths: Record<Exclude<PixelIconName, 'planet'>, string> = {
   meteor: 'M1 1h2v2H1zM4 4h2v2H4zM7 7h2v2H7zM7 2h2v2H7zM10 5h2v2h-2zM9 9h7v7H9zM11 11v3h3v-3z',
   arrow: 'M5 3h3v2h3v2h3v2h-3v2H8v2H5z',
   sparkle: 'M7 0h2v5h2v2h5v2h-5v2H9v5H7v-5H5V9H0V7h5V5h2z',
+  news: 'M1 2h14v12H1zm2 2v8h10V4zm1 1h3v3H4zm4 0h4v1H8zm0 2h4v1H8zm-4 2h8v1H4z',
 }
 
 export default function PixelIcon({ name, className = '' }: { name: PixelIconName; className?: string }) {

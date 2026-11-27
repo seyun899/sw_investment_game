@@ -7,7 +7,8 @@ import GameResultPanel from '../../components/Game-main/GameResultPanel'
 import GameNavigation from '../../components/Game-main/GameNavigation'
 import MarketOverview from '../../components/Game-main/MarketOverview'
 import NewsBanner from '../../components/Game-main/NewsBanner'
-import NewsPanel from '../../components/Game-main/NewsPanel'
+import EventsPanel from '../../components/Game-main/EventsPanel'
+import TriggerNewsArchive from '../../components/Game-main/TriggerNewsArchive'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
@@ -26,6 +27,7 @@ import { filterAssets, selectPriceHistory } from './gameUi'
 import './GameMainPage.css'
 import './EventChain.css'
 import './AugmentChoice.css'
+import './NewsFeed.css'
 
 interface Props {
   gameId: string
@@ -115,7 +117,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · {aug.remainingMonths}회 남음</span>
           ))}
         </div>
-        <TurnNotifications key={gameId} game={game} gameId={gameId}>
+        <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectSection', section: '뉴스' })}>
           {pendingAugments.length > 0 && <AugmentChoiceDialog key={game.currentMonth}
             month={game.currentMonth} augments={pendingAugments} busy={pending !== null} blocked={needsRefresh}
             notice={needsRefresh ? refreshMessage : monthNotice} onConfirm={selectAugment}
@@ -132,7 +134,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             dispatch({ type: 'selectSection', section: '랭킹' })
           }} />}
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
-        <NewsBanner event={game.marketEvent} />
+        {(ui.section === '주식' || ui.section === '이벤트') && <NewsBanner event={game.marketEvent} />}
         <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
           {ui.section === '주식' && <>
           <div className="trading-layout">
@@ -184,7 +186,8 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}
-          {ui.section === '뉴스' && <NewsPanel game={game} />}
+          {ui.section === '뉴스' && <TriggerNewsArchive game={game} onOpenConnections={() => dispatch({ type: 'selectSection', section: '특수 이벤트' })} />}
+          {ui.section === '이벤트' && <EventsPanel game={game} />}
           {ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
           {ui.section === '특수 이벤트' && <SpecialEventsPanel game={game} />}
