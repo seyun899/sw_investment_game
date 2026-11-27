@@ -25,6 +25,9 @@ def verify_game(index):
     state = request("/games", method="POST", expected=201)
     path = "/games/" + state["gameId"]
     assert state["currentMonth"] == 1 and state["cash"] == 10_000_000
+    first_asset = next(asset for asset in state["assets"] if asset["symbol"] == "CSME")
+    assert first_asset["name"] == "\ucf54\uc2a4\ubaa8 \uc5d0\ub108\uc9c0", first_asset
+    assert first_asset["category"] == "\uc5d0\ub108\uc9c0", first_asset
     assert not state["pendingAugments"] and state["canTrade"]
     assert all(news["discoveredMonth"] is None for news in state["eventChain"]["news"])
     assert all(chain["occurrence"] is None for chain in state["eventChain"]["chains"])

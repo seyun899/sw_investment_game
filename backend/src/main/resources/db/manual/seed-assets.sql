@@ -3,6 +3,8 @@
 -- Target: feature/db-schema at 9d0755d6aae2e85811328c241e0aec73e4873d4b.
 -- Keep existing rows and DB-generated IDs. Add only symbols that are missing.
 
+SET NAMES utf8mb4;
+
 INSERT INTO assets (symbol, asset_name, category, initial_price, min_change_rate, max_change_rate)
 SELECT catalog.symbol, catalog.asset_name, catalog.category, catalog.initial_price, catalog.min_change_rate, catalog.max_change_rate
 FROM (

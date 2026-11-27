@@ -9,6 +9,7 @@ on:
       - 'backend/**'
       - 'market-engine/**'
       - 'frontend/**'
+      - 'scripts/**'
       - '.github/workflows/compose-smoke.yml'
   pull_request:
     branches: [develop, 'release/**', release, main, feature/backend]
@@ -28,6 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Verify catalogue encoding repair logic
+        run: node --test scripts/repair-catalog-encoding.test.mjs
 
       - name: Generate credentials for the disposable DB
         run: |
