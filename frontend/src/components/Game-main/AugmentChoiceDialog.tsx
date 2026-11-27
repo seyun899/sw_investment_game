@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AugmentOption } from '../../types/game'
 import { getAugmentPresentation } from '../../utils/augmentPresentation'
+import { newsEvents } from '../../data/newsEvents'
 
 function AugmentEmblem({ kind }: { kind: string }) {
   const paths: Record<string, string> = {
@@ -20,6 +21,22 @@ export function AugmentOptionCard({ augment, index, selected, disabled, onChoose
   onChoose: (id: string) => void; idPrefix: string
 }) {
   const view = getAugmentPresentation(augment)
+  const normal = augment.normalEvent
+  const image = normal && newsEvents.find(event => event.id === normal.id)?.image
+  if (normal) return <button type="button" className={`augment-option normal-event-option ${selected ? 'is-selected' : ''}`}
+    data-theme={normal.grade === 1 ? 'gold' : normal.grade === 2 ? 'silver' : 'amber'}
+    style={{ animationDelay: `${index * 70}ms` }} disabled={disabled} aria-pressed={selected}
+    aria-labelledby={`${idPrefix}-title-${index}`} aria-describedby={`${idPrefix}-effect-${index}`} onClick={() => onChoose(augment.id)}>
+    <span className="augment-option-top"><span>{normal.grade}등급 · 일반 이벤트</span><kbd>{index + 1}</kbd></span>
+    {image && <span className="normal-event-choice-art"><img src={image} alt="" width="1024" height="1536" /></span>}
+    <span className="augment-option-title" id={`${idPrefix}-title-${index}`}>{normal.title}</span>
+    <span className="normal-event-choice-effects" id={`${idPrefix}-effect-${index}`}>
+      {normal.effects.map(effect => <span key={effect.category}><span>{effect.category}</span>
+        <strong className={Number(effect.rate) >= 0 ? 'up' : 'down'}>{Number(effect.rate) >= 0 ? '+' : ''}{Number((Number(effect.rate) * 100).toFixed(2))}%</strong></span>)}
+    </span>
+    <span className="augment-option-description">{normal.description}</span>
+    <span className="augment-option-bottom"><span>이번 턴 결산 1회 적용</span><span className="augment-selection-mark">{selected ? '◆ 선택됨' : '선택하기'}</span></span>
+  </button>
   return <button type="button" className={`augment-option ${selected ? 'is-selected' : ''}`} data-theme={view.theme}
     style={{ animationDelay: `${index * 70}ms` }} disabled={disabled} aria-pressed={selected}
     aria-labelledby={`${idPrefix}-title-${index}`} aria-describedby={`${idPrefix}-effect-${index}`}
@@ -62,15 +79,15 @@ export default function AugmentChoiceDialog({ month, augments, busy, blocked, no
       <header className="augment-selection-header">
         <div className="augment-heading-ornament" aria-hidden="true"><span /><i>◆</i><span /></div>
         <span className="augment-selection-eyebrow">GALAXY EXCHANGE <span>/</span> {String(month).padStart(2, '0')} MONTH</span>
-        <h2 id={`${id}-heading`}>증강을 선택하세요</h2>
-        <p id={`${id}-instructions`}>{month}월 투자에 적용할 증강을 하나 선택하세요.</p>
+        <h2 id={`${id}-heading`}>일반 이벤트를 선택하세요</h2>
+        <p id={`${id}-instructions`}>{month}월 투자에 적용할 이벤트를 하나 선택하세요. 선택한 카드가 이번 턴의 증강입니다.</p>
       </header>
-      <div className="augment-options" role="group" aria-label="이번 달 증강 선택지">
+      <div className="augment-options" role="group" aria-label="이번 달 일반 이벤트 선택지">
         {augments.map((augment, index) => <AugmentOptionCard key={augment.id} augment={augment} index={index}
           selected={selectedId === augment.id} disabled={busy || blocked} onChoose={setSelectedId} idPrefix={id} />)}
       </div>
       <footer className="augment-selection-footer">
-        <div className="augment-selection-summary" aria-live="polite"><span>{selected ? '선택한 증강' : '하나의 선택, 새로운 전략'}</span>
+        <div className="augment-selection-summary" aria-live="polite"><span>{selected ? '선택한 일반 이벤트' : '하나의 선택, 새로운 전략'}</span>
           <strong>{selected?.title ?? '카드를 눌러 효과를 비교하세요'}</strong></div>
         <button className="augment-confirm-selection" type="button" disabled={!selected || busy || blocked}
           onClick={() => { if (selected && !busy && !blocked) onConfirm(selected.id) }}>

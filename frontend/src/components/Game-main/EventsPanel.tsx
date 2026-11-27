@@ -20,17 +20,17 @@ export default function EventsPanel({ game }: { game: GameState }) {
 
   return <section className="archive-panel game-panel" aria-labelledby="events-heading">
     <div className="section-heading"><div><span className="section-eyebrow">GALAXY EVENT ARCHIVE</span><h2 id="events-heading">이벤트</h2>
-      <p>시장에 영향을 준 이벤트와 실제 적용된 돌발 효과를 확인하세요.</p></div>
-      <div className="collection-count"><strong>{discovered}<span> / {newsEvents.length}</span></strong><span>발견한 시장 이벤트</span></div>
+      <p>직접 선택한 일반 이벤트(증강)와 턴 종료 시 발생한 돌발 이벤트를 확인하세요.</p></div>
+      <div className="collection-count"><strong>{discovered}<span> / {newsEvents.length}</span></strong><span>기록한 일반 이벤트</span></div>
     </div>
     <div className="event-view-filters" role="group" aria-label="이벤트 종류">
       <button type="button" className={`event-view-button ${view === 'market' ? 'is-active' : ''}`} aria-pressed={view === 'market'}
-        onClick={() => setView('market')}><PixelIcon name="planet" />시장 이벤트 <span>{discovered}</span></button>
+        onClick={() => setView('market')}><PixelIcon name="planet" />일반 이벤트 <span>{discovered}</span></button>
       <button type="button" className={`event-view-button ${view === 'surprise' ? 'is-active' : ''}`} aria-pressed={view === 'surprise'}
         onClick={() => setView('surprise')}><PixelIcon name="meteor" />돌발 이벤트 <span>{surprises.length}</span></button>
     </div>
-    {view === 'market' ? <div aria-label="시장 이벤트 도감">
-      <div className="archive-guide"><span className="status-dot" /><p><strong>다음 달 진행</strong>을 누르면 그달의 시장 이벤트가 공개됩니다. 발견한 카드를 누르면 내용을 다시 볼 수 있습니다.</p></div>
+    {view === 'market' ? <div aria-label="일반 이벤트 도감">
+      <div className="archive-guide"><span className="status-dot" /><p>2월부터 턴 시작에 제시된 <strong>일반 이벤트 3개 중 하나를 선택</strong>합니다. 선택한 카드만 도감에 기록되고, 효과는 그 턴의 결산에 한 번 적용됩니다.</p></div>
       <div className="news-toolbar"><div className="grade-filters" role="group" aria-label="이벤트 등급">
         {(['all', 1, 2, 3] as const).map((value) => <button type="button" className={`filter-button ${grade === value ? 'is-active' : ''}`}
           aria-pressed={grade === value} key={value} onClick={() => setGrade(value)}>{value === 'all' ? '전체' : `${value}등급`} <span>{newsEvents.filter((event) => value === 'all' || event.grade === value).length}</span></button>)}

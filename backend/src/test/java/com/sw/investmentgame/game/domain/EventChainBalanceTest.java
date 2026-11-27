@@ -39,14 +39,13 @@ class EventChainBalanceTest {
                 closingTurns++;
                 if (state.eventChain().specialEventHistory().size() - beforeCount > 1) simultaneousTurns++;
 
-                // Paired control: same market events, surprise rolls, augments and skipped calendar;
+                // Paired control: same selected normal events, surprise rolls and skipped calendar;
                 // only special-event price and cash effects are omitted. No trading after January.
-                var event = MarketEventCatalog.pickEvent(seed, month + 1, before.eventHistory());
                 var surprise = TurnEventCatalog.rollSurpriseEvent(seed, month);
-                var prices = MarketEventCatalog.applyEffects(control.assets(), FLAT.calculate(seed, month + 1, control.assets()), event);
+                var prices = FLAT.calculate(seed, month + 1, control.assets());
                 prices = TurnEventCatalog.applyAugmentsAndSurprise(control.assets(), prices, before.activeAugments(), surprise);
                 long cash = Math.max(0, control.cash() + (surprise == null ? 0 : surprise.cashDelta()));
-                control = GameMonthly.advance(control.withTurnState(cash, List.of(), List.of(), EventChainProgress.empty()), month, prices, event);
+                control = GameMonthly.advance(control.withTurnState(cash, List.of(), List.of(), EventChainProgress.empty()), month, prices);
                 if (state.eventChain().lastTransition().extraMonthsSkipped() > 0) {
                     var aged = before.activeAugments().stream().map(ActiveAugment::decrementMonth).filter(augment -> !augment.isExpired()).toList();
                     var skipPrices = TurnEventCatalog.applyAugmentsAndSurprise(control.assets(), FLAT.calculate(seed, control.currentMonth() + 1, control.assets()), aged, null);

@@ -35,7 +35,7 @@ public record GameResponse(
         boolean canTrade) {
 
     public static GameResponse from(GameEntity entity) {
-        GameProgress state = entity.getProgress();
+        GameProgress state = com.sw.investmentgame.game.domain.GameTurn.prepareChoices(entity.getProgress(), entity.getSeed());
         Map<String, Position> positions = state.positions().entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
                         entry -> new Position(entry.getValue().quantity(), entry.getValue().averagePrice())));

@@ -120,6 +120,14 @@ public record GameProgress(
                 pendingAugments, activeAugments, newsTriggerCount, eventChain);
     }
 
+    public GameProgress withSelectedNormalEvent(MarketEventCatalog.EventDefinition event) {
+        var selected = new java.util.ArrayList<>(eventHistory);
+        selected.add(OccurredEvent.from(currentMonth, event));
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performanceHistory, MarketEvent.from(currentMonth, event), selected,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain);
+    }
+
     public GameProgress withMonthlySnapshot(int month, List<Asset> nextAssets,
             Map<String, List<PricePoint>> nextHistories, MarketEvent nextEvent, List<OccurredEvent> nextEvents) {
         return new GameProgress(schemaVersion, month, totalMonths, initialCash, cash,
@@ -218,7 +226,7 @@ public record GameProgress(
                     null,
                     0,
                     "갤럭시 시장 개장",
-                    "1,000만 원으로 투자를 시작하세요. 월 진행 시 시장 이벤트와 주가가 갱신됩니다.",
+                    "1,000만 원으로 투자를 시작하세요. 2월부터 일반 이벤트 3개 중 하나를 선택합니다.",
                     "1개월");
         }
 

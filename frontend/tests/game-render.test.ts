@@ -54,7 +54,7 @@ test('이벤트 도감은 미발견 카드를 가리고 뉴스와 별도 메뉴�
     html = renderToStaticMarkup(renderCard())
     assert.match(html, /<img/)
     assert.match(html, /범용 AI 상용화/)
-    assert.match(html, /2개월에 발견/)
+    assert.match(html, /2월에 기록/)
     assert.match(html, /카드 크게 보기/)
     assert.doesNotMatch(html, /\?\?\?/)
   } finally {

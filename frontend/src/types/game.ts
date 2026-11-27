@@ -3,7 +3,15 @@ export type AssetCategory =
 export type AssetFilter = string
 export type TradeSide = 'buy' | 'sell'
 
-export type AugmentEffectType = 'CATEGORY_RATE_BONUS' | 'CASH_BONUS' | 'ALL_RATE_BONUS'
+export type AugmentEffectType = 'CATEGORY_RATE_BONUS' | 'CASH_BONUS' | 'ALL_RATE_BONUS' | 'NORMAL_EVENT'
+
+export interface NormalEventDefinition {
+  id: NewsEventId
+  grade: 1 | 2 | 3
+  title: string
+  description: string
+  effects: Array<{ category: string; rate: number }>
+}
 
 export interface AugmentOption {
   id: string
@@ -13,6 +21,7 @@ export interface AugmentOption {
   targetCategory: string | null
   value: number
   durationMonths: number
+  normalEvent?: NormalEventDefinition | null
 }
 
 export interface ActiveAugment {
@@ -23,6 +32,7 @@ export interface ActiveAugment {
   targetCategory: string | null
   value: number
   remainingMonths: number
+  normalEvent?: NormalEventDefinition | null
 }
 
 export interface GameAsset {

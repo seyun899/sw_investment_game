@@ -29,6 +29,7 @@ def verify_game(index):
     assert first_asset["name"] == "\ucf54\uc2a4\ubaa8 \uc5d0\ub108\uc9c0", first_asset
     assert first_asset["category"] == "\uc5d0\ub108\uc9c0", first_asset
     assert not state["pendingAugments"] and state["canTrade"]
+    assert not state["eventHistory"] and not state["activeAugments"]
     assert all(news["discoveredMonth"] is None for news in state["eventChain"]["news"])
     assert all(chain["occurrence"] is None for chain in state["eventChain"]["chains"])
     state = request(path + "/trades", {"assetId": state["assets"][0]["id"], "side": "buy", "quantity": 1}, "POST")
@@ -36,15 +37,28 @@ def verify_game(index):
     while state["status"] == "PLAYING":
         month = state["currentMonth"]
         if state["pendingAugments"]:
+            assert len(state["pendingAugments"]) == 3
+            assert len({item["id"] for item in state["pendingAugments"]}) == 3
+            assert all(item["effectType"] == "NORMAL_EVENT" and item["id"] == item["normalEvent"]["id"]
+                       for item in state["pendingAugments"])
             request(path + "/trades", {"assetId": state["assets"][0]["id"], "side": "buy", "quantity": 1}, "POST", 409)
             choice = next(item for item in state["pendingAugments"] if item["effectType"] != "CASH_BONUS")
             body = {"currentMonth": month, "selectedAugmentId": choice["id"]}
             selected = request(path + "/augments/select", body, "POST")
             assert selected["currentMonth"] == month and selected["canTrade"]
             assert selected["eventChain"] == state["eventChain"] and selected["histories"] == state["histories"]
+            assert selected["eventHistory"][:-1] == state["eventHistory"]
+            assert selected["eventHistory"][-1]["eventId"] == choice["id"]
+            assert selected["eventHistory"][-1]["month"] == month
+            assert selected["marketEvent"]["eventId"] == choice["id"]
+            assert selected["activeAugments"][-1]["normalEvent"] == choice["normalEvent"]
             request(path + "/augments/select", body, "POST", 400)
             assert request(path) == selected
+            state = selected
+        selected_history = state["eventHistory"]
         state = request(path + "/months/next", {"currentMonth": month}, "POST")
+        assert state["eventHistory"] == selected_history, "A separate automatic market event was recorded"
+        assert not state["activeAugments"], "The one-settlement normal event was not consumed"
         transition = state["eventChain"]["lastTransition"]
         skip = transition["extraMonthsSkipped"]
         assert skip in (0, 1) and transition["fromMonth"] == month
@@ -85,10 +99,11 @@ def verify_game(index):
         assert state["canTrade"] == (state["status"] == "PLAYING" and not state["pendingAugments"])
     assert state["currentMonth"] == 12 and not state["pendingAugments"]
     assert state["performanceHistory"][-1]["totalAssets"] == state["portfolio"]["totalAssets"]
-    result = request(path + "/result", {"nickname": "chain-ci-" + str(index)}, "POST", 201)
-    assert result["totalAssets"] == state["portfolio"]["totalAssets"]
-    assert result["returnRate"] == state["portfolio"]["returnRate"]
-    request(path + "/result", {"nickname": "duplicate"}, "POST", 409)
+    if os.environ.get("SKIP_RESULT_SUBMISSION") != "1":
+        result = request(path + "/result", {"nickname": "chain-ci-" + str(index)}, "POST", 201)
+        assert result["totalAssets"] == state["portfolio"]["totalAssets"]
+        assert result["returnRate"] == state["portfolio"]["returnRate"]
+        request(path + "/result", {"nickname": "duplicate"}, "POST", 409)
     print(json.dumps({"game": index, "news": len(discovered), "specialEvents": len(occurred), "forcedMonths": forced}))
 
 

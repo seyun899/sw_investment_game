@@ -21,6 +21,9 @@ public final class MarketEventCatalog {
     }
 
     public record EventDefinition(String id, int grade, String title, String description, List<Effect> effects) {
+        public EventDefinition {
+            effects = List.copyOf(effects);
+        }
     }
 
     private static final List<EventDefinition> EVENTS = List.of(
@@ -102,6 +105,14 @@ public final class MarketEventCatalog {
         return EVENTS;
     }
 
+    public static List<AugmentOption> choices(long seed, int month, List<GameProgress.OccurredEvent> history) {
+        Set<String> selected = history.stream().map(GameProgress.OccurredEvent::eventId).collect(Collectors.toSet());
+        var candidates = new java.util.ArrayList<>(EVENTS.stream().filter(event -> !selected.contains(event.id())).toList());
+        if (candidates.size() < 3) candidates = new java.util.ArrayList<>(EVENTS);
+        java.util.Collections.shuffle(candidates, new java.util.Random(hashSeedAndMonth(seed, month)));
+        return candidates.subList(0, 3).stream().map(AugmentOption::fromNormalEvent).toList();
+    }
+
     public static EventDefinition pickEvent(long seed, int month, List<GameProgress.OccurredEvent> history) {
         Set<String> usedIds = history == null ? Set.of()
                 : history.stream().map(GameProgress.OccurredEvent::eventId).collect(Collectors.toSet());
@@ -148,7 +159,7 @@ public final class MarketEventCatalog {
         return Map.copyOf(adjusted);
     }
 
-    private static BigDecimal findCategoryRate(EventDefinition event, String assetCategory) {
+    public static BigDecimal findCategoryRate(EventDefinition event, String assetCategory) {
         String normalizedAssetCategory = normalizeCategory(assetCategory);
         return event.effects().stream()
                 .filter(effect -> normalizeCategory(effect.category()).equals(normalizedAssetCategory))

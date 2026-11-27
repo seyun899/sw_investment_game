@@ -31,27 +31,6 @@ public final class TurnEventCatalog {
             long cashDelta) {
     }
 
-    private static final List<AugmentOption> AUGMENT_POOL = List.of(
-            new AugmentOption("aug-tech-surge", "AI·통신 과열 증강",
-                    "선택한 달부터 2회 결산 시 기술 카테고리 변동률 +2.0%p",
-                    AugmentOption.EffectType.CATEGORY_RATE_BONUS, "기술", new BigDecimal("0.02"), 2),
-            new AugmentOption("aug-bio-boom", "바이오 파이프라인 증강",
-                    "선택한 달부터 2회 결산 시 바이오 카테고리 변동률 +2.0%p",
-                    AugmentOption.EffectType.CATEGORY_RATE_BONUS, "바이오", new BigDecimal("0.02"), 2),
-            new AugmentOption("aug-energy-grid", "초전도 그리드 증강",
-                    "선택한 달부터 2회 결산 시 에너지 카테고리 변동률 +2.0%p",
-                    AugmentOption.EffectType.CATEGORY_RATE_BONUS, "에너지", new BigDecimal("0.02"), 2),
-            new AugmentOption("aug-space-trade", "성간 항로 개척 증강",
-                    "선택한 달부터 2회 결산 시 외계 교류 카테고리 변동률 +2.5%p",
-                    AugmentOption.EffectType.CATEGORY_RATE_BONUS, "외계 교류", new BigDecimal("0.025"), 2),
-            new AugmentOption("aug-seed-grant", "긴급 유동성 수혈",
-                    "즉시 현금 500,000원 지급",
-                    AugmentOption.EffectType.CASH_BONUS, null, new BigDecimal("500000"), 0),
-            new AugmentOption("aug-market-wind", "우주 순풍",
-                    "선택한 달의 결산 시 전체 종목 변동률 +1.0%p",
-                    AugmentOption.EffectType.ALL_RATE_BONUS, null, new BigDecimal("0.01"), 1)
-    );
-
     private static final List<SurpriseEvent> SURPRISE_POOL = List.of(
             new SurpriseEvent("sur-flash-rally", "돌발 단타 매수세 유입",
                     "턴 마감 직전 단기 매수세가 몰리며 기술 종목이 추가 상승했습니다.",
@@ -71,9 +50,7 @@ public final class TurnEventCatalog {
     }
 
     public static List<AugmentOption> rollThreeAugments(long seed, int targetMonth) {
-        List<AugmentOption> copy = new ArrayList<>(AUGMENT_POOL);
-        Collections.shuffle(copy, new java.util.Random(hash(seed, targetMonth, 101)));
-        return List.copyOf(copy.subList(0, Math.min(3, copy.size())));
+        return MarketEventCatalog.choices(seed, targetMonth, List.of());
     }
 
     public static SurpriseEvent rollSurpriseEvent(long seed, int targetMonth) {
@@ -101,7 +78,9 @@ public final class TurnEventCatalog {
                     if (aug.remainingMonths() <= 0) {
                         continue;
                     }
-                    if (aug.effectType() == AugmentOption.EffectType.ALL_RATE_BONUS) {
+                    if (aug.effectType() == AugmentOption.EffectType.NORMAL_EVENT && aug.normalEvent() != null) {
+                        extraRate = extraRate.add(MarketEventCatalog.findCategoryRate(aug.normalEvent(), asset.category()));
+                    } else if (aug.effectType() == AugmentOption.EffectType.ALL_RATE_BONUS) {
                         extraRate = extraRate.add(aug.value());
                     } else if (aug.effectType() == AugmentOption.EffectType.CATEGORY_RATE_BONUS
                             && normalizeCategory(aug.targetCategory()).equals(normalizeCategory(asset.category()))) {

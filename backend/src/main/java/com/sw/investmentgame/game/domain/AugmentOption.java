@@ -9,17 +9,29 @@ public record AugmentOption(
         EffectType effectType,
         String targetCategory,
         BigDecimal value,
-        int durationMonths) {
+        int durationMonths,
+        MarketEventCatalog.EventDefinition normalEvent) {
 
     public enum EffectType {
         CATEGORY_RATE_BONUS, 
         CASH_BONUS,          
-        ALL_RATE_BONUS       
+        ALL_RATE_BONUS,
+        NORMAL_EVENT
     }
 
     public AugmentOption {
         value = value == null ? BigDecimal.ZERO : value;
         durationMonths = Math.max(0, durationMonths);
+    }
+
+    public AugmentOption(String id, String title, String description, EffectType effectType,
+            String targetCategory, BigDecimal value, int durationMonths) {
+        this(id, title, description, effectType, targetCategory, value, durationMonths, null);
+    }
+
+    public static AugmentOption fromNormalEvent(MarketEventCatalog.EventDefinition event) {
+        return new AugmentOption(event.id(), event.title(), event.description(), EffectType.NORMAL_EVENT,
+                null, BigDecimal.ZERO, 1, event);
     }
 
     public ActiveAugment toActive() {
@@ -30,6 +42,7 @@ public record AugmentOption(
                 effectType,
                 targetCategory,
                 value,
-                durationMonths);
+                durationMonths,
+                normalEvent);
     }
 }

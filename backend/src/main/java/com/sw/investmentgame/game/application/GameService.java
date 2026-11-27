@@ -76,7 +76,7 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
-        GameProgress progress = entity.getProgress();
+        GameProgress progress = GameTurn.prepareChoices(entity.getProgress(), entity.getSeed());
         // Compatibility for earlier clients; selection is now a distinct, same-month action.
         GameProgress advanced = selectedAugmentId == null
                 ? GameTurn.advance(progress, entity.getSeed(), currentMonth, marketEngine::calculate)
@@ -91,7 +91,7 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
-        entity.updateProgress(GameTurn.selectAugment(entity.getProgress(), currentMonth, selectedAugmentId));
+        entity.updateProgress(GameTurn.selectAugment(GameTurn.prepareChoices(entity.getProgress(), entity.getSeed()), currentMonth, selectedAugmentId));
         return entity;
     }
 

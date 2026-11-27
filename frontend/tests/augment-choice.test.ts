@@ -6,6 +6,7 @@ import { createServer } from 'vite'
 import type { AugmentOption } from '../src/types/game.ts'
 import { getAugmentPresentation } from '../src/utils/augmentPresentation.ts'
 import { createInitialGameState } from '../src/utils/gameState.ts'
+import { newsEvents } from '../src/data/newsEvents.ts'
 
 const options: AugmentOption[] = [
   { id: 'space', title: '성간 항로 개척 증강', description: '선택한 달부터 2회 결산 시 외계 교류 카테고리 변동률 +2.5%p',
@@ -74,4 +75,31 @@ test('미확인 특수 이벤트를 모두 확인한 뒤 증강 선택 화면을
     else Reflect.deleteProperty(globalThis, 'window')
     await server.close()
   }
+})
+
+test('일반 이벤트 선택 카드는 도감과 같은 이미지에 서버가 제공한 모든 산업 효과를 표시한다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+  try {
+    const { default: Dialog, AugmentOptionCard } = await server.ssrLoadModule('/src/components/Game-main/AugmentChoiceDialog.tsx')
+    const normalOptions: AugmentOption[] = newsEvents.slice(0, 3).map(event => ({
+      id: event.id, title: event.title, description: event.description, effectType: 'NORMAL_EVENT',
+      targetCategory: null, value: 0, durationMonths: 1,
+      normalEvent: { ...event, effects: event.effects.map(effect => ({ ...effect, rate: effect.category === '기술' ? 0.07 : effect.rate })) },
+    }))
+    const html = renderToStaticMarkup(createElement(Dialog, { month: 2, augments: normalOptions, busy: false, blocked: false,
+      notice: '', onConfirm: () => {}, onRefresh: () => {} }))
+    assert.equal((html.match(/normal-event-option/g) ?? []).length, 3)
+    assert.equal((html.match(/<img /g) ?? []).length, 3)
+    assert.match(html, /일반 이벤트를 선택하세요/)
+    assert.match(html, /외계 사절단 공식 방문/)
+    assert.match(html, /\+7%/)
+    assert.match(html, /-5%/)
+    assert.match(html, /이번 턴 결산 1회 적용/)
+    assert.doesNotMatch(html, /변동률 보너스|AI·통신 과열 증강|>0<\/strong>/)
+    let selected: string | undefined
+    const card = AugmentOptionCard({ augment: normalOptions[0], index: 0, selected: false, disabled: false,
+      onChoose: (id: string) => { selected = id }, idPrefix: 'normal' })
+    card.props.onClick()
+    assert.equal(selected, normalOptions[0].normalEvent!.id)
+  } finally { await server.close() }
 })

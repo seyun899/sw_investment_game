@@ -61,6 +61,9 @@ class EventChainApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2))
                 .andExpect(jsonPath("$.pendingAugments.length()").value(3)).andExpect(jsonPath("$.canTrade").value(false));
         var next = load();
+        assertThat(next.path("eventHistory")).isEmpty();
+        assertThat(next.path("pendingAugments").get(0).path("effectType").asText()).isEqualTo("NORMAL_EVENT");
+        assertThat(next.path("pendingAugments").get(0).path("normalEvent").path("effects")).isNotEmpty();
         mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MONTH_MISMATCH"));
         assertThat(load()).isEqualTo(next);
@@ -71,6 +74,10 @@ class EventChainApiTest {
         mvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2)).andExpect(jsonPath("$.canTrade").value(true));
         var selected = load();
+        assertThat(selected.path("eventHistory").size()).isEqualTo(1);
+        assertThat(selected.path("eventHistory").get(0).path("eventId").asText()).isEqualTo(choice);
+        assertThat(selected.path("marketEvent").path("eventId").asText()).isEqualTo(choice);
+        assertThat(selected.path("histories")).isEqualTo(next.path("histories"));
         mvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_AUGMENT"));
         assertThat(load()).isEqualTo(selected);
@@ -78,6 +85,26 @@ class EventChainApiTest {
                 .andExpect(status().isOk());
         assertThat(load().path("eventChain")).isEqualTo(next.path("eventChain"));
         verify(engine, times(1)).calculate(anyLong(), anyInt(), anyList());
+    }
+
+    @Test
+    void savedLegacyPendingChoicesAreTheSameOnReadAndSelectionWithoutChangingEarnedEffects() throws Exception {
+        var initial = entity.getProgress();
+        var month2 = GameMonthly.advance(initial, 1, java.util.Map.of("1", 10000L));
+        var old = new AugmentOption("aug-seed-grant", "예전 선택지", "", AugmentOption.EffectType.CASH_BONUS, null, new BigDecimal("500000"), 0);
+        var earned = new ActiveAugment("earned", "기존 선택", "", AugmentOption.EffectType.ALL_RATE_BONUS, null, new BigDecimal("0.01"), 2);
+        entity.updateProgress(month2.withTurnState(month2.cash(), List.of(old), List.of(earned), month2.eventChain()));
+        var offered = load();
+        assertThat(load()).isEqualTo(offered);
+        assertThat(entity.getProgress().pendingAugments()).containsExactly(old);
+        String chosen = offered.path("pendingAugments").get(0).path("id").asText();
+        mvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(java.util.Map.of("currentMonth", 2, "selectedAugmentId", chosen))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pendingAugments.length()").value(0));
+        assertThat(entity.getProgress().activeAugments()).contains(earned).hasSize(2);
+        assertThat(entity.getProgress().eventHistory().getFirst().eventId()).isEqualTo(chosen);
+        assertThat(entity.getProgress().cash()).isEqualTo(month2.cash());
+        verifyNoInteractions(engine);
     }
 
     @Test

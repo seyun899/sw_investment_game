@@ -21,7 +21,7 @@ public final class GameTrading {
             throw new TradeException(GAME_FINISHED, "종료된 게임에서는 거래할 수 없습니다.");
         }
         if (!state.pendingAugments().isEmpty()) {
-            throw new TradeException(AUGMENT_REQUIRED, "이번 달 증강을 먼저 선택해 주세요.");
+            throw new TradeException(AUGMENT_REQUIRED, "이번 달 일반 이벤트를 먼저 선택해 주세요.");
         }
         var asset = state.assets().stream().filter(item -> item.id().equals(assetId)).findFirst()
                 .orElseThrow(() -> new TradeException(ASSET_NOT_FOUND, "게임의 종목을 찾을 수 없습니다."));

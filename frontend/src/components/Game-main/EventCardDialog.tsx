@@ -17,7 +17,7 @@ export default function EventCardDialog({ dialogRef, event }: Props) {
         if (click.target === click.currentTarget) click.currentTarget.close()
       }}>
       {event && <div className="augment-stage">
-        <div className="augment-dialog-heading"><span>GALAXY MARKET EVENT</span><h2>{'countdown' in event ? `${event.countdown} · 시장 이벤트` : '발견한 시장 이벤트'}</h2></div>
+        <div className="augment-dialog-heading"><span>GALAXY NORMAL EVENT</span><h2>{'countdown' in event ? `${event.countdown} · 일반 이벤트` : '기록한 일반 이벤트'}</h2></div>
         <article className="augment-event-card">
           <button className="augment-close" type="button" aria-label="이벤트 카드 닫기" onClick={() => dialogRef.current?.close()}>×</button>
           <div className="augment-tier"><span /><div className="augment-tier-symbol"><PixelIcon name={card ? 'sparkle' : 'planet'} /></div><span /></div>

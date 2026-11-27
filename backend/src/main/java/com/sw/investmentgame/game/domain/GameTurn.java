@@ -14,11 +14,22 @@ public final class GameTurn {
 
     private GameTurn() {}
 
+    /** Deterministic compatibility for saved, unselected choices from the former separate augment pool. */
+    public static GameProgress prepareChoices(GameProgress state, long seed) {
+        if (state.status() == GameStatus.PLAYING && state.currentMonth() > 1
+                && !state.pendingAugments().isEmpty()
+                && state.pendingAugments().stream().anyMatch(option -> option.normalEvent() == null)) {
+            return state.withTurnState(state.cash(), MarketEventCatalog.choices(seed, state.currentMonth(), state.eventHistory()),
+                    state.activeAugments(), state.eventChain());
+        }
+        return state;
+    }
+
     public static GameProgress selectAugment(GameProgress state, int expectedMonth, String selectedId) {
         GameMonthly.checkCanAdvance(state, expectedMonth);
         var chosen = state.pendingAugments().stream().filter(option -> option.id().equals(selectedId))
                 .findFirst().orElseThrow(() -> new MonthException(MonthException.Reason.INVALID_AUGMENT,
-                        "이번 달에 제공된 증강을 선택해 주세요."));
+                        "이번 달에 제공된 일반 이벤트를 선택해 주세요."));
         long cash = state.cash();
         var active = new ArrayList<>(state.activeAugments());
         if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
@@ -27,18 +38,18 @@ public final class GameTurn {
             active.add(chosen.toActive());
         }
         // Selection changes neither month nor news; retries cannot award a bonus twice.
-        return state.withTurnState(cash, List.of(), active, state.eventChain());
+        var selected = state.withTurnState(cash, List.of(), active, state.eventChain());
+        return chosen.normalEvent() == null ? selected : selected.withSelectedNormalEvent(chosen.normalEvent());
     }
 
     public static GameProgress advance(GameProgress state, long seed, int expectedMonth, PriceCalculator engine) {
         GameMonthly.checkCanAdvance(state, expectedMonth);
         if (!state.pendingAugments().isEmpty()) {
-            throw new MonthException(MonthException.Reason.AUGMENT_REQUIRED, "이번 달 증강을 먼저 선택해 주세요.");
+            throw new MonthException(MonthException.Reason.AUGMENT_REQUIRED, "이번 달 일반 이벤트를 먼저 선택해 주세요.");
         }
         int targetMonth = expectedMonth + 1;
         var basePrices = engine.calculate(seed, targetMonth, state.assets());
-        var marketEvent = MarketEventCatalog.pickEvent(seed, targetMonth, state.eventHistory());
-        var prices = MarketEventCatalog.applyEffects(state.assets(), basePrices, marketEvent);
+        var prices = basePrices;
         var surprise = TurnEventCatalog.rollSurpriseEvent(seed, expectedMonth);
         long cash = state.cash();
         var surprises = new ArrayList<>(state.eventChain().surpriseHistory());
@@ -72,7 +83,7 @@ public final class GameTurn {
         var chain = new EventChainProgress(discovered, specialHistory, surprises,
                 new EventChainProgress.Transition(expectedMonth, targetMonth + skipped, skipped));
         var cashApplied = state.withTurnState(cash, List.of(), active, chain);
-        var advanced = GameMonthly.advance(cashApplied, expectedMonth, prices, marketEvent);
+        var advanced = GameMonthly.advance(cashApplied, expectedMonth, prices);
         if (skipped > 0) {
             // Generate real snapshots, without rolling news, surprise, market event or augment choices.
             var skipPrices = engine.calculate(seed, advanced.currentMonth() + 1, advanced.assets());
@@ -81,7 +92,7 @@ public final class GameTurn {
             advanced = advanced.withTurnState(advanced.cash(), List.of(), ageAugments(advanced.activeAugments()), chain);
         }
         var choices = advanced.status() == GameStatus.PLAYING
-                ? TurnEventCatalog.rollThreeAugments(seed, advanced.currentMonth()) : List.<AugmentOption>of();
+                ? MarketEventCatalog.choices(seed, advanced.currentMonth(), advanced.eventHistory()) : List.<AugmentOption>of();
         return advanced.withTurnState(advanced.cash(), choices, advanced.activeAugments(), chain);
     }
 

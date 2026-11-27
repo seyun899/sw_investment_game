@@ -6,21 +6,40 @@
 
 - 1월은 증강 없이 거래합니다. 기존 규칙대로 12월 진입 시 종료되므로 실제 투자 가능한 달은 1~11월입니다.
 - `POST /api/games/{id}/months/next`에 `{"currentMonth":1}`을 보내면 1월 종료와 2월 진입을 처리합니다.
-- 결산 → 기존 시장 이벤트 → 돌발·증강 효과 → 뉴스 발견 → 특수 효과 → 스냅샷 → 강제 경과 월 결산 → 다음 플레이 가능한 달의 증강 3개 제공 순서입니다.
+- 결산 → 선택한 일반 이벤트(증강)·돌발 효과 → 뉴스 발견 → 특수 효과 → 스냅샷 → 강제 경과 월 결산 → 다음 플레이 가능한 달의 일반 이벤트 3개 제공 순서입니다. 별도의 시장 이벤트를 자동 추첨하거나 추가 적용하지 않습니다.
 - 뉴스·돌발·특수 사건의 월은 **종료하는 월**, 가격 이력과 수익률 스냅샷은 **새로 진입하는 월**입니다.
 - `pendingAugments`가 있으면 거래와 월 종료는 `409 AUGMENT_REQUIRED`입니다. 단순 조회와 탭 전환은 상태를 바꾸지 않습니다.
 - 12월 진입 직전 턴의 뉴스·돌발·특수 효과를 모두 반영한 후 종료합니다. 종료된 12월에는 새 증강이나 이벤트를 생성하지 않습니다.
 
-## 증강 선택
+## 일반 이벤트(증강) 선택
+
+일반 이벤트와 증강은 같은 선택입니다. 기존 23종 `MarketEventCatalog`를 단일 카탈로그로 사용하며, 각 턴에 아직 기록하지 않은 이벤트 3종을 제시합니다. 조회 시 재추첨하지 않습니다. API의 `pendingAugments`·`activeAugments`·URL 이름은 호환을 위해 유지합니다.
 
 ```http
 POST /api/games/{id}/augments/select
 Content-Type: application/json
 
-{"currentMonth":2,"selectedAugmentId":"aug-market-wind"}
+{"currentMonth":2,"selectedAugmentId":"alien-cure"}
 ```
 
-전체 `GameResponse`를 반환하고 **2월을 유지**합니다. 현금형은 즉시 지급하고 기간형은 해당 달의 종료 결산부터 적용한 후 기간을 차감합니다. 2회 효과에는 강제 경과 월의 결산도 포함됩니다.
+전체 `GameResponse`를 반환하고 **2월을 유지**합니다. 선택 시 같은 ID·등급·설명·효과를 `marketEvent`와 `eventHistory`에 기록하고, `activeAugments`에 효과를 보관합니다. 선택 자체는 가격·이력·월을 바꾸지 않습니다. 선택한 이벤트의 산업별 효과는 그 턴 종료 결산에 1회 적용한 뒤 만료됩니다. 미선택 카드나 별도의 자동 이벤트 효과는 적용하지 않습니다.
+
+선택지와 활성 효과는 같은 `normalEvent` 스냅샷을 포함합니다.
+
+```json
+{
+  "id":"alien-cure", "title":"희귀 외계 감염 치료제 승인",
+  "description":"희귀 외계 감염병 치료제가 승인됐습니다. 최초 치료제의 개발과 생산을 맡은 바이오 기업에 대한 기대가 높아집니다.",
+  "effectType":"NORMAL_EVENT", "targetCategory":null, "value":0, "durationMonths":1,
+  "normalEvent":{
+    "id":"alien-cure", "grade":3, "title":"희귀 외계 감염 치료제 승인",
+    "description":"희귀 외계 감염병 치료제가 승인됐습니다. 최초 치료제의 개발과 생산을 맡은 바이오 기업에 대한 기대가 높아집니다.",
+    "effects":[{"category":"바이오","rate":0.02}]
+  }
+}
+```
+
+활성 효과에는 `durationMonths` 대신 `remainingMonths`가 있습니다. `value=0`은 일반 이벤트의 효과가 없다는 의미가 아니며, 실제 효과는 `normalEvent.effects`입니다. 프론트는 ID로 이미지 자산만 찾고, 표시하는 제목·등급·효과와 계산은 서버가 제공한 스냅샷을 사용합니다. `eventHistory.month`는 일반 이벤트를 **선택한 월**입니다.
 
 같은 선택을 재전송하면 `400 INVALID_AUGMENT`, 다른 월의 요청은 `409 MONTH_MISMATCH`, 종료 게임은 `409 GAME_FINISHED`입니다. 행 잠금은 거래·월 진행과 동일합니다. 이전 클라이언트 호환을 위해 `months/next`의 `selectedAugmentId`도 같은 월의 선택으로 처리하지만 신규 클라이언트는 전용 API를 사용하세요. 선택 요청은 월을 종료하지 않습니다.
 
@@ -62,7 +81,7 @@ Content-Type: application/json
 - 동시 사건은 s01~s08 순서로 적용합니다. 사건은 게임당 한 번이며 뉴스는 소비하지 않습니다.
 - 강제 경과는 종료 요청당 최대 1개월입니다. 해당 달도 엔진 계산·가격 이력·수익률·증강 기간 차감을 수행하지만 뉴스·돌발·시장 이벤트·특수 판정·증강 선택은 하지 않습니다.
 - `lastTransition`은 마지막 완료된 월 진행입니다. 거래·선택·조회로 바뀌지 않습니다. 프론트는 `toMonth = fromMonth + 1 + extraMonthsSkipped`와 같은 종료 월의 사건 기록을 함께 검증합니다.
-- `surpriseHistory`는 기존 돌발의 이름·설명·대상·가격 비율·실제 현금 변화·종료 월을 보존합니다. 기존 `eventHistory`는 시장 이벤트 기록입니다.
+- `surpriseHistory`는 기존 돌발의 이름·설명·대상·가격 비율·실제 현금 변화·종료 월을 보존합니다. `eventHistory`는 선택한 일반 이벤트 기록이며, 이전 저장의 자동 시장 이벤트 기록은 보존합니다.
 
 ## 저장 및 호환
 
@@ -74,12 +93,14 @@ Content-Type: application/json
 
 월 비교와 `SELECT FOR UPDATE`로 중복 종료를 차단합니다. 일반·강제 결산 중 엔진 오류가 발생하면 전체 요청을 실패시키고 부분 상태를 저장하지 않습니다. 응답 유실 시 `GET /api/games/{id}`로 저장 결과를 확인하세요.
 
+기존 별도 증강 풀에서 아직 선택하지 않은 선택지는 시드·현재 월·기록을 기준으로 새 일반 이벤트 선택지로 결정적으로 전환합니다. 조회 응답과 선택 처리에 같은 전환 함수를 사용하며 조회는 DB를 갱신하지 않습니다. 이미 선택해 적용 중이던 예전 증강은 원래 효과와 남은 기간을 유지합니다. 기존 가격·현금·도감 기록은 소급 변경하지 않습니다. 이전 클라이언트에서 보관한 예전 선택지 ID가 거절되면 게임을 다시 조회해야 합니다.
+
 연출 읽음은 `localStorage`의 `galaxy-events:{gameId}`에 보존합니다. 확인 버튼은 연출만 닫으며 여러 사건은 차례로 표시합니다. 같은 브라우저의 새로고침에는 읽은 연출을 반복하지 않습니다. 다른 기기·브라우저의 읽음 동기화는 이번 범위에 포함하지 않습니다.
 
 ## 확장 지점
 
 - 뉴스는 `NewsCatalog`에 ID·제목·설명·내부 가중치·최초 허용 월을 추가합니다.
-- 특수 조건과 효과는 `SpecialEventCatalog` 한 곳에서 정의합니다. 일반·돌발은 `TurnEventCatalog`, 기존 시장 이벤트는 `MarketEventCatalog`에 남깁니다.
+- 특수 조건과 효과는 `SpecialEventCatalog` 한 곳에서 정의합니다. 일반 이벤트(증강)는 `MarketEventCatalog`, 돌발 이벤트와 공통 효과 적용은 `TurnEventCatalog`에서 관리합니다. 별도의 신규 증강 풀은 없습니다.
 - 조건 개수는 목록 길이에서 계산하므로 3개 이외의 조합도 지원합니다.
 - `requiredQuestId`는 미래 연동 지점이며 현재는 모두 null입니다. 퀘스트·거래 제한 시스템은 이번 범위에 포함하지 않습니다.
 - 지속 특수 효과는 현재 콘텐츠에 없고, 기존 지속 증강은 `activeAugments`로 보존합니다.

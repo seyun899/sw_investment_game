@@ -112,9 +112,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
         <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED' || pendingAugments.length > 0} />
         <div className="game-panel event-status-bar">
           <span>발견한 뉴스: <strong>{foundNews}건</strong></span>
-          <span>적용 중 증강: <strong>{activeAugments.length}개</strong></span>
+          <span>적용 중 일반 이벤트: <strong>{activeAugments.length}개</strong></span>
           {activeAugments.map((aug, index) => (
-            <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · {aug.remainingMonths}회 남음</span>
+            <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · 결산 {aug.remainingMonths}회 남음</span>
           ))}
         </div>
         <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectSection', section: '뉴스' })}>
@@ -172,7 +172,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
                 onSelectSide={(side) => dispatch({ type: 'selectTradeSide', side })}
                 onQuantityChange={(value) => dispatch({ type: 'setQuantity', value })}
                 busy={pending === 'trade'}
-                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : pending === 'augment' ? '증강을 적용하는 중입니다.' : pendingAugments.length > 0 ? '이번 달 증강을 먼저 선택해 주세요.' : undefined}
+                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : pending === 'augment' ? '증강을 적용하는 중입니다.' : pendingAugments.length > 0 ? '이번 달 일반 이벤트를 먼저 선택해 주세요.' : undefined}
                 onConfirm={confirmTrade}
               />
             </div>
