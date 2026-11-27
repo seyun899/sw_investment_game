@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { GameState } from '../../types/game'
 import { readAcknowledgements } from '../../utils/eventChain'
 import SpecialEventDetails from './SpecialEventDetails'
 
-export default function TurnNotifications({ game, gameId }: { game: GameState; gameId: string }) {
+export default function TurnNotifications({ game, gameId, children }: { game: GameState; gameId: string; children?: ReactNode }) {
   const [seen, setSeen] = useState(() => {
     try { return readAcknowledgements(typeof window === 'undefined' ? undefined : window.localStorage, gameId) }
     catch { return readAcknowledgements(undefined, gameId) }
@@ -41,5 +42,6 @@ export default function TurnNotifications({ game, gameId }: { game: GameState; g
         <button type="button" className="special-confirm" onClick={confirmEvent}>확인{queue.length > 1 ? ` · 다음 사건 ${queue.length - 1}건` : ''}</button>
       </div>}
     </dialog>
+    {queue.length === 0 && children}
   </>
 }

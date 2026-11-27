@@ -13,6 +13,7 @@ import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
 import SpecialEventsPanel from '../../components/Game-main/SpecialEventsPanel'
 import TurnNotifications from '../../components/Game-main/TurnNotifications'
+import AugmentChoiceDialog from '../../components/Game-main/AugmentChoiceDialog'
 import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
@@ -24,6 +25,7 @@ import { createGameMainState, gameMainReducer } from './gameMainState'
 import { filterAssets, selectPriceHistory } from './gameUi'
 import './GameMainPage.css'
 import './EventChain.css'
+import './AugmentChoice.css'
 
 interface Props {
   gameId: string
@@ -49,12 +51,12 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const foundNews = game.eventChain.news.filter(news => news.discoveredMonth !== null).length
 
   const writing = useRef(false)
-  const [pending, setPending] = useState<'trade' | 'month' | null>(null)
+  const [pending, setPending] = useState<'trade' | 'month' | 'augment' | null>(null)
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const [monthNotice, setMonthNotice] = useState('')
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
 
-  async function updateGame(kind: 'trade' | 'month', request: () => Promise<GameSession>, tradeMessage?: string) {
+  async function updateGame(kind: 'trade' | 'month' | 'augment', request: () => Promise<GameSession>, tradeMessage?: string) {
     if (writing.current || needsRefresh) return
     writing.current = true
     setPending(kind)
@@ -64,12 +66,13 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
       dispatch({ type: 'serverResult', game: updated, feedback: tradeMessage ? { kind: 'success', message: tradeMessage } : null })
     } catch (error) {
       const message = error instanceof GameActionError ? error.message : kind === 'trade'
-        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
+        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.'
+          : kind === 'augment' ? '증강 선택 응답을 확인하지 못했습니다.' : '월 진행 응답을 확인하지 못했습니다.'
       const feedback = kind === 'trade' ? { kind: 'error' as const, message } : null
       try {
         const { game: updated } = await getGameSession(gameId)
         dispatch({ type: 'serverResult', game: updated, feedback })
-        if (kind === 'month') {
+        if (kind !== 'trade') {
           setMonthNotice(updated.currentMonth === game.currentMonth
             ? `${message} 현재 ${updated.currentMonth}월입니다.` : `저장된 ${updated.currentMonth}월 상태를 불러왔습니다.`)
         }
@@ -97,7 +100,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
 
   function selectAugment(augmentId: string) {
     if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths) return
-    return updateGame('month', () => selectGameAugment(gameId, game.currentMonth, augmentId))
+    return updateGame('augment', () => selectGameAugment(gameId, game.currentMonth, augmentId))
   }
 
   return (
@@ -109,31 +112,18 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
           <span>발견한 뉴스: <strong>{foundNews}건</strong></span>
           <span>적용 중 증강: <strong>{activeAugments.length}개</strong></span>
           {activeAugments.map((aug, index) => (
-            <span key={`${aug.id}-${index}`}>[{aug.title} · {aug.remainingMonths}개월]</span>
+            <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · {aug.remainingMonths}회 남음</span>
           ))}
         </div>
-        {pendingAugments.length > 0 && (
-          <section className="game-panel augment-choice-panel" aria-label="증강 선택">
-            <h2>{game.currentMonth}월 일반 이벤트 · 증강 1개를 선택하고 투자를 시작하세요</h2>
-            <div className="augment-choice-grid">
-              {pendingAugments.map((aug) => (
-                <button
-                  key={aug.id}
-                  type="button"
-                  disabled={pending !== null || needsRefresh}
-                  onClick={() => selectAugment(aug.id)}
-                >
-                  <strong>{aug.title}</strong>
-                  <p>{aug.description}</p>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-        <TurnNotifications key={gameId} game={game} gameId={gameId} />
+        <TurnNotifications key={gameId} game={game} gameId={gameId}>
+          {pendingAugments.length > 0 && <AugmentChoiceDialog key={game.currentMonth}
+            month={game.currentMonth} augments={pendingAugments} busy={pending !== null} blocked={needsRefresh}
+            notice={needsRefresh ? refreshMessage : monthNotice} onConfirm={selectAugment}
+            onRefresh={() => window.location.reload()} />}
+        </TurnNotifications>
         {needsRefresh ? <p className="session-notice" role="alert">{refreshMessage}</p>
-          : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
-            {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
+          : (pending === 'month' || pending === 'augment' || monthNotice) && <p className="session-notice" role="status">
+            {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : pending === 'augment' ? '선택한 증강을 적용하는 중입니다.' : monthNotice}
           </p>}
         {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel onNewGame={onNewGame}
           gameId={gameId} totalAssets={gameSummary.totalAssets} returnRate={gameSummary.returnRate}
@@ -180,7 +170,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
                 onSelectSide={(side) => dispatch({ type: 'selectTradeSide', side })}
                 onQuantityChange={(value) => dispatch({ type: 'setQuantity', value })}
                 busy={pending === 'trade'}
-                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : pendingAugments.length > 0 ? '이번 달 증강을 먼저 선택해 주세요.' : undefined}
+                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : pending === 'augment' ? '증강을 적용하는 중입니다.' : pendingAugments.length > 0 ? '이번 달 증강을 먼저 선택해 주세요.' : undefined}
                 onConfirm={confirmTrade}
               />
             </div>
