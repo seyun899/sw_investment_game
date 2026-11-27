@@ -1,11 +1,23 @@
-import type { DantaSession, GameAsset, GameState, MarketEvent, NewsEventId, TradeSide } from '../types/game.ts'
+import type {
+  ActiveAugment,
+  AugmentOption,
+  DantaSession,
+  GameAsset,
+  GameState,
+  MarketEvent,
+  NewsEventId,
+  TradeSide,
+} from '../types/game.ts'
 
 export interface GameSession {
   gameId: string
   game: GameState
 }
 
-type GameResponse = Pick<GameState, 'currentMonth' | 'totalMonths' | 'initialCash' | 'cash' | 'positions' | 'histories' | 'trades'> & {
+type GameResponse = Pick<
+  GameState,
+  'currentMonth' | 'totalMonths' | 'initialCash' | 'cash' | 'positions' | 'histories' | 'trades'
+> & {
   gameId: string
   status: 'PLAYING' | 'FINISHED'
   assets: Omit<GameAsset, 'trend'>[]
@@ -14,6 +26,9 @@ type GameResponse = Pick<GameState, 'currentMonth' | 'totalMonths' | 'initialCas
   portfolio: NonNullable<GameState['portfolio']>
   dantaUsesMonth?: number
   dantaSession?: DantaSession | null
+  pendingAugments?: AugmentOption[]
+  activeAugments?: ActiveAugment[]
+  newsTriggerCount?: number
 }
 
 export function isGameId(value: unknown): value is string {
@@ -26,7 +41,9 @@ export async function getGameSession(id?: string, signal?: AbortSignal) {
   if (id !== undefined && !isGameId(id)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const url = id === undefined ? '/api/games' : `/api/games/${id}`
   const response = await fetch(url, {
-    method: id === undefined ? 'POST' : 'GET', headers: { Accept: 'application/json' }, signal,
+    method: id === undefined ? 'POST' : 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
     cache: 'no-store',
   })
   if (!response.ok) {
@@ -61,9 +78,17 @@ export function cancelDanta(gameId: string) {
   return postGameAction(gameId, 'danta/cancel', {})
 }
 
-export async function advanceGameMonth(gameId: string, currentMonth: number) {
-  const session = await postGameAction(gameId, 'months/next', { currentMonth })
-  if (session.game.currentMonth !== currentMonth + 1) throw new Error('진행된 월을 확인해 주세요.')
+export async function advanceGameMonth(
+  gameId: string,
+  currentMonth: number,
+  selectedAugmentId?: string,
+) {
+  const payload = selectedAugmentId ? { currentMonth, selectedAugmentId } : { currentMonth }
+  const session = await postGameAction(gameId, 'months/next', payload)
+  const waitingForAugment = (session.game.pendingAugments?.length ?? 0) > 0
+  if (!waitingForAugment && session.game.currentMonth !== currentMonth + 1) {
+    throw new Error('진행된 월을 확인해 주세요.')
+  }
   return session
 }
 
@@ -89,25 +114,50 @@ async function postGameAction(gameId: string, path: string, body: object) {
 
 async function readGameResponse(response: Response, id?: string): Promise<GameSession> {
   const data: GameResponse = await response.json()
-  if (!isGameId(data.gameId) || (id && data.gameId.toLowerCase() !== id.toLowerCase())
-    || !Array.isArray(data.assets) || !Array.isArray(data.trades) || !Array.isArray(data.eventHistory)
-    || !Array.isArray(data.portfolio?.holdings) || !Number.isSafeInteger(data.cash)
-    || !Number.isInteger(data.currentMonth) || !data.marketEvent || !data.positions || !data.histories
-    || !['PLAYING', 'FINISHED'].includes(data.status)) throw new Error('게임 응답을 확인해 주세요.')
+  if (
+    !isGameId(data.gameId)
+    || (id && data.gameId.toLowerCase() !== id.toLowerCase())
+    || !Array.isArray(data.assets)
+    || !Array.isArray(data.trades)
+    || !Array.isArray(data.eventHistory)
+    || !Array.isArray(data.portfolio?.holdings)
+    || !Number.isSafeInteger(data.cash)
+    || !Number.isInteger(data.currentMonth)
+    || !data.marketEvent
+    || !data.positions
+    || !data.histories
+    || !['PLAYING', 'FINISHED'].includes(data.status)
+  ) {
+    throw new Error('게임 응답을 확인해 주세요.')
+  }
 
   const discoveredEvents: GameState['discoveredEvents'] = {}
   for (const { eventId, month } of data.eventHistory) {
     discoveredEvents[eventId] = Math.min(discoveredEvents[eventId] ?? month, month)
   }
   const game: GameState = {
-    currentMonth: data.currentMonth, totalMonths: data.totalMonths, initialCash: data.initialCash,
-    cash: data.cash, status: data.status, positions: data.positions, trades: data.trades, histories: data.histories,
-    assets: data.assets.map(asset => ({ ...asset, trend: data.histories[asset.id].map(point => point.price) })),
+    currentMonth: data.currentMonth,
+    totalMonths: data.totalMonths,
+    initialCash: data.initialCash,
+    cash: data.cash,
+    status: data.status,
+    positions: data.positions,
+    trades: data.trades,
+    histories: data.histories,
+    assets: data.assets.map((asset) => ({
+      ...asset,
+      trend: data.histories[asset.id].map((point) => point.price),
+    })),
     portfolio: data.portfolio,
     marketEvent: { ...data.marketEvent, eventId: data.marketEvent.eventId ?? undefined },
-    discoveredEvents, pendingEventId: null, feedback: null,
+    discoveredEvents,
+    pendingEventId: null,
+    feedback: null,
     dantaUsesMonth: Number.isInteger(data.dantaUsesMonth) ? data.dantaUsesMonth : 0,
     dantaSession: data.dantaSession ?? null,
+    pendingAugments: Array.isArray(data.pendingAugments) ? data.pendingAugments : [],
+    activeAugments: Array.isArray(data.activeAugments) ? data.activeAugments : [],
+    newsTriggerCount: typeof data.newsTriggerCount === 'number' ? data.newsTriggerCount : 0,
   }
   return { gameId: data.gameId, game }
 }

@@ -43,6 +43,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const holding = portfolioHoldings.find((item) => item.assetId === ui.selectedAssetId)
   const history = selectPriceHistory(game.histories[ui.selectedAssetId ?? ''] ?? [], ui.chartPeriod)
   const tradePreview = getTradeEstimate(game, ui.selectedAssetId, ui.tradeSide, ui.quantityInput)
+  const pendingAugments = game.pendingAugments ?? []
+  const activeAugments = game.activeAugments ?? []
+  const newsTriggerCount = game.newsTriggerCount ?? 0
 
   const writing = useRef(false)
   const [pending, setPending] = useState<'trade' | 'month' | null>(null)
@@ -77,7 +80,6 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
       const message = error instanceof GameActionError ? error.message : kind === 'trade'
         ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
       const feedback = kind === 'trade' ? { kind: 'error' as const, message } : null
-      // Both POSTs may have committed before the response was lost. Recover with a GET.
       try {
         const { game: updated } = await getGameSession(gameId)
         dispatch({ type: 'serverResult', game: updated, feedback })
@@ -107,11 +109,58 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     return updateGame('month', () => advanceGameMonth(gameId, game.currentMonth))
   }
 
+  function selectAugment(augmentId: string) {
+    if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths) return
+    return updateGame('month', () => advanceGameMonth(gameId, game.currentMonth, augmentId))
+  }
+
   return (
     <div className="game-main-page">
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
-        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED' || dantaOpen || Boolean(game.dantaSession)} />
+<GameHeader
+  summary={gameSummary}
+  onAdvanceMonth={advanceMonth}
+  busy={
+    pending !== null ||
+    needsRefresh ||
+    game.status === 'FINISHED' ||
+    dantaOpen ||
+    Boolean(game.dantaSession)
+  }
+/>
+
+<div className="game-panel event-status-bar">
+  <span>뉴스 트리거 누적: <strong>{newsTriggerCount} / 3</strong></span>
+  <span>적용 중 증강: <strong>{activeAugments.length}개</strong></span>
+  {activeAugments.map((aug) => (
+    <span key={aug.id}>[{aug.title} · {aug.remainingMonths}개월]</span>
+  ))}
+</div>
+
+{pendingAugments.length > 0 && (
+  <section className="game-panel augment-choice-panel" aria-label="증강 선택">
+    <h2>증강 선택 (1개 선택 후 다음 달 진행)</h2>
+    <div className="augment-choice-grid">
+      {pendingAugments.map((aug) => (
+        <button
+          key={aug.id}
+          type="button"
+          disabled={
+            pending !== null ||
+            needsRefresh ||
+            dantaOpen ||
+            Boolean(game.dantaSession)
+          }
+          onClick={() => selectAugment(aug.id)}
+        >
+          <strong>{aug.title}</strong>
+          <p>{aug.description}</p>
+        </button>
+      ))}
+    </div>
+  </section>
+)}
         {needsRefresh ? <p className="session-notice" role="alert">{refreshMessage}</p>
           : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
             {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}

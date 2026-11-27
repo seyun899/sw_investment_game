@@ -16,6 +16,9 @@ export function createInitialGameState(): GameState {
     pendingEventId: null,
     discoveredEvents: {},
     feedback: null,
+    pendingAugments: [],
+    activeAugments: [],
+    newsTriggerCount: 0,
   }
 }
 
