@@ -65,6 +65,11 @@ jobs:
           curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" | jq -e '.currentMonth == 2'
           curl -fsS "$api/games/$id" | jq -e --arg id "$id" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48'
 
+      - name: Verify news chains and full game lifecycle
+        run: |
+          address=$(docker compose port frontend 5173)
+          GAME_API_URL="http://127.0.0.1:${address##*:}/api" python3 scripts/verify-event-chain.py
+
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --tail 100 backend frontend market-engine mysql
