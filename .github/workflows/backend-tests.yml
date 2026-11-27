@@ -1,0 +1,58 @@
+name: backend-tests
+
+on:
+  push:
+    branches:
+      - feature/backend
+      - 'feature/be-*'
+    paths:
+      - 'backend/**'
+      - 'market-engine/**'
+      - 'compose.market-engine.yml'
+      - '.github/workflows/backend-tests.yml'
+  pull_request:
+    branches:
+      - feature/backend
+      - develop
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21 and Maven cache
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+            market-engine/pom.xml
+            market-engine/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Test and package market engine
+        working-directory: market-engine
+        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true verify
+
+      - name: Test and package backend
+        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true -Pmysql-integration verify

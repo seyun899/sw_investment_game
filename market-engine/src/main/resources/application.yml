@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: market-engine
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+server:
+  port: ${SERVER_PORT:8081}

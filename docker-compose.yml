@@ -1,0 +1,73 @@
+services:
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: project-frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8080
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - project-network
+
+  backend:
+    extends:
+      file: compose.market-engine.yml
+      service: backend
+    build:
+      context: ./backend
+    container_name: project-backend
+    ports:
+      - "8080:8080"
+    environment:
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - project-network
+
+  market-engine:
+    extends:
+      file: compose.market-engine.yml
+      service: market-engine
+
+  mysql:
+    image: mysql:8.4
+    container_name: project-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema/01_create_tables.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed/01_initial_data.sql:/docker-entrypoint-initdb.d/02-initial-data.sql:ro
+      - ./backend/src/main/resources/db/manual/seed-assets.sql:/docker-entrypoint-initdb.d/03-assets.sql:ro
+      - ./database/views/01_create_view.sql:/docker-entrypoint-initdb.d/04-views.sql:ro
+      - ./database/users/01_create_user.sql:/docker-entrypoint-initdb.d/05-users.sql:ro
+    networks:
+      - project-network
+    healthcheck:
+      test:
+       - CMD-SHELL
+       - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
+    name: mysql_data
+
+networks:
+  project-network:
+    name: project-network

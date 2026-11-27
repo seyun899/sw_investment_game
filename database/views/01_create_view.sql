@@ -1,0 +1,54 @@
+-- 여기에 뷰 생성
+
+CREATE VIEW vw_games AS
+SELECT 
+    id,
+    seed,
+    progress_data,
+    created_at,
+    ended_at
+FROM games;
+
+CREATE VIEW vw_assets AS
+SELECT
+    id,
+    symbol,
+    asset_name AS name,
+    category,
+    initial_price,
+    min_change_rate,
+    max_change_rate
+FROM assets;
+
+CREATE VIEW vw_market_events AS
+SELECT
+    id,
+    event_name AS name,
+    event_description AS description,
+    grade,
+    target_category,
+    impact_data
+FROM market_events;
+
+CREATE VIEW vw_leaderboard AS
+SELECT 
+    id,
+    game_id,
+    player_name,
+    final_price,
+    annual_return
+FROM leaderboard;
+
+CREATE VIEW vw_leaderboard_game AS
+SELECT
+    l.id AS leaderboard_id,
+    g.id AS game_id,
+    l.player_name AS player_name,
+    g.seed AS game_seed,
+    l.final_price AS final_price,
+    l.annual_return AS annual_return,
+    g.created_at AS created_at,
+    g.ended_at AS ended_at
+FROM leaderboard AS l
+INNER JOIN games AS g
+    ON l.game_id = g.id;

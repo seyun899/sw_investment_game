@@ -1,0 +1,37 @@
+@font-face {
+  font-family: Galmuri11;
+  src: url('/fonts/Galmuri11.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Galmuri11;
+  src: url('/fonts/Galmuri11-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  font-family: Galmuri11, 'Courier New', monospace;
+  color: #e9e9fc;
+  background: #0b0e28;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { min-width: 320px; margin: 0; }
+button, input { font: inherit; }
+button { color: inherit; cursor: default; }
+button, input, a { -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p, dl, dd, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button:focus-visible, input:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #ffe052;
+  outline-offset: 4px;
+}
+::selection { color: #0b0e28; background: #ffe052; }

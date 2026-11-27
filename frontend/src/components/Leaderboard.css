@@ -1,0 +1,14 @@
+.ranking-table-scroll { overflow: auto; scrollbar-color: var(--border-light) var(--panel-inset); scrollbar-width: thin; }
+.ranking-table { width: 100%; min-width: 320px; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
+.ranking-table th, .ranking-table td { border-bottom: 1px solid var(--border-muted); padding: 14px 8px; white-space: nowrap; font-size: 12px; }
+.ranking-table thead { background: var(--panel-inset); color: var(--muted); }
+.ranking-table thead th { padding-block: 13px; font-size: 10px; font-weight: 400; }
+.ranking-table th:nth-child(-n+2), .ranking-table td:first-child { text-align: left; }
+.rank-medal { display: inline-flex; justify-content: center; align-items: center; width: 34px; height: 34px; border: 1px solid var(--border); color: var(--muted); font-size: 15px; font-weight: 700; }
+.rank-medal.rank-1 { border-color: #e6ba55; background: #514329; color: #ffe080; }
+.rank-medal.rank-2 { border-color: #a5b4da; background: #313b58; color: #d4defb; }
+.rank-medal.rank-3 { border-color: #b68067; background: #493440; color: #e8ac88; }
+.ranking-total { color: #f1e9b3; font-weight: 700; }
+.ranking-table th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
+.leaderboard-status { padding: 24px 12px; text-align: center; color: var(--muted); }
+.leaderboard-status button { margin-top: 12px; padding: 6px 12px; border: 1px solid var(--border-light); background: var(--panel-inset); cursor: pointer; }

@@ -1,0 +1,24 @@
+# Game services inherited by docker-compose.yml.
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-project_db}
+      MARKET_ENGINE_URL: http://market-engine:8081
+    depends_on:
+      market-engine:
+        condition: service_healthy
+
+  market-engine:
+    build:
+      context: ./market-engine
+    expose:
+      - "8081"
+    networks:
+      - project-network
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8081"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+      start_period: 15s
