@@ -112,22 +112,25 @@
 ## 변경 파일
 
 - 백엔드 신규: NewsCatalog, EventChainProgress, GameTurn, TurnEventCatalog, EventChainResponse.
-- 백엔드 수정: SpecialEventCatalog, GameProgress, GameMonthly, GameTrading, GameService, GameController, GameResponse, MonthException, TradeException, GameExceptionHandler.
+- 백엔드 수정: SpecialEventCatalog, GameProgress, GameMonthly, GameTrading, GameService, GameController, GameResponse, ActiveAugment, MonthException, TradeException, GameExceptionHandler.
 - 프론트 신규: SpecialEventsPanel, SpecialEventDetails, TriggerNewsArchive, TurnNotifications, EventChain.css, utils/eventChain.ts.
 - 프론트 수정: GameMainPage, GameNavigation, NewsPanel, gameUi, types/game, services/games, utils/gameState, utils/gameTransactions, package.json.
 - 테스트: EventChainTest, EventChainBalanceTest, EventChainApiTest, event-chain.test.ts 추가. 기존 MySQL IT를 명시적 증강 선택·강제 경과·실제 현금에 맞춰 갱신.
 - 문서: 본 보고서, special-event-chain-api, 기존 게임/거래/월 진행 API 문서.
-- CI: 기존 backend-tests에서 이 기능 브랜치 Push도 검사하도록 추가.
+- CI: 기존 backend-tests에서 이 기능 브랜치 Push도 검사하도록 추가. Compose에 scripts/verify-event-chain.py를 연결해 실제 프론트 프록시 경유 전체 게임을 검증.
 
 ## 검증 결과와 남은 확인
 
-- 로컬 백엔드 단위·서비스·HTTP 계층 테스트 52개 통과. JDK 23에서 Java 21 대상으로 컴파일하고 jar 생성 완료.
+- 백엔드 단위·서비스·HTTP 계층 전체 52개가 원격 JDK 21에서 통과. 로컬 JDK 23에서도 기존 51개와 추가 JSON 회귀 테스트를 검증했고 Java 21 대상으로 컴파일·jar 생성 완료.
 - 프론트 빌드·ESLint 통과. 테스트 63개 중 62개 통과, 기존 원본 이미지 9개 미제공에 따른 TODO 1개. 신규 6개는 모두 통과.
 - Market Engine의 기존 테스트 12개와 jar 빌드 통과.
 - 1,000개 시드 모두 12월에 종료하고 가격 이력·월별 수익률 12개를 유지.
 - 로컬 Compose 설정 검사 통과. Docker Desktop은 WSL 배포판 조회 시간 초과로 엔진 기동 실패. Compose 실행과 MySQL Testcontainers 통합 검증은 로컬에서 통과하지 못함.
 - 브라우저 연결 호스트가 없고 Edge 창이 최소화되어 UI 자동 제어에도 실패. 실제 화면의 클릭·모달·모바일 외관은 검증 완료로 간주하지 않음. React 렌더링 테스트로 숨김·공통 노드·연결선·완료 상태·상세 효과를 검증.
-- 원격 CI 결과: 기능 브랜치 Push 후 기록 예정.
+- [Backend CI](https://github.com/seyun899/sw_investment_game/actions/runs/45966546410): 성공. 백엔드 52개, 실제 MySQL Testcontainers 통합 테스트 70개, Market Engine 12개 통과 및 빌드 완료.
+- [Compose CI](https://github.com/seyun899/sw_investment_game/actions/runs/45966546664): 성공. 빈 DB로 네 서비스를 빌드·기동하고 48개 종목 범위를 확인한 뒤 실제 프론트 프록시를 통해 게임 2개를 12월까지 진행. 뉴스 14/15개, 특수 사건 3/5개, 각각 강제 경과 1개월을 관찰. 증강 선택·거래 차단·중복 요청·재조회 보존·가격/수익률 이력·최종 결과 제출 및 중복 제출 거부까지 통과.
+- 원격 검증 코드 커밋: 9fe3fa684e5bc31d73f59d376b4e2b94e27fd64b. 이후 결과 기록은 문서만 변경.
+- 실제 백엔드 GameResponse 예시를 프론트 서비스 변환기에 넣어 뉴스 18개·체인 8개·발생 사건 2개의 계약을 확인. 브라우저 외관/클릭 확인을 대신하는 검증은 아님.
 
 ## 통합 시 주의점
 
