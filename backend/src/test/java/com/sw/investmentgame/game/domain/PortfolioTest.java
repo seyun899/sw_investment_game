@@ -76,6 +76,7 @@ class PortfolioTest {
     private static GameProgress start() {
         return GameProgress.start(new GameFactory(UUID::randomUUID, () -> 1L).create(),
                 List.of(new AssetCatalogItem(1, "A", "종목 A", "기술", 10_000),
-                        new AssetCatalogItem(2, "B", "종목 B", "ETF", 20_000)));
+                        new AssetCatalogItem(2, "B", "종목 B", "ETF", 20_000)),
+                List.of());
     }
 }

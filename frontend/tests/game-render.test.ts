@@ -20,15 +20,15 @@ test('원 단위 반올림은 계산값을 바꾸지 않고 손익에 음수 0�
   assert.equal(formatSignedWon(-0.5), '−₩ 1')
 })
 
-test('뉴스 도감은 미발견 카드를 가리고 서버에 기록된 이벤트를 공개한다', async () => {
-  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+test('이벤트 도감은 미발견 카드를 가리고 뉴스와 별도 메뉴에서 공개한다', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
     const modules = await Promise.all([
       server.ssrLoadModule('/src/components/Game-main/GameNavigation.tsx'),
       server.ssrLoadModule('/src/components/Game-main/NewsCard.tsx'),
-      server.ssrLoadModule('/src/components/Game-main/NewsPanel.tsx'),
+      server.ssrLoadModule('/src/components/Game-main/EventsPanel.tsx'),
     ])
-    const [Navigation, Card, NewsPanel] = modules.map((module) => module.default)
+    const [Navigation, Card, EventsPanel] = modules.map((module) => module.default)
     let state = createGameMainState()
     const event = newsEvents[1]
     const renderCard = () => Card({ event, number: 2, discoveredMonth: state.game.discoveredEvents[event.id], onPreview: () => {} })
@@ -38,19 +38,23 @@ test('뉴스 도감은 미발견 카드를 가리고 서버에 기록된 이벤�
     const newsButton = findElement(nav, (node) => node.type === 'button' && node.props.children === '뉴스')!
     newsButton.props.onClick!()
     assert.equal(state.ui.section, '뉴스')
+    const eventsButton = findElement(nav, (node) => node.type === 'button' && node.props.children === '이벤트')!
+    eventsButton.props.onClick!()
+    assert.equal(state.ui.section, '이벤트')
     assert.match(renderToStaticMarkup(nav), /업적/)
     assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
 
-    let html = renderToStaticMarkup(createElement(NewsPanel, { game: state.game }))
+    let html = renderToStaticMarkup(createElement(EventsPanel, { game: state.game }))
     assert.equal((html.match(/class="news-card-back"/g) ?? []).length, newsEvents.length)
     assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
     assert.doesNotMatch(html, /다음 달 이벤트로 선택|발생 대기 중/)
+    assert.doesNotMatch(html, /GALAXY NEWS FEED|은하 뉴스 기록/)
     const updated = { ...state.game, currentMonth: 2, discoveredEvents: { [event.id]: 2 } }
     state = gameMainReducer(state, { type: 'serverResult', game: updated, feedback: null })
     html = renderToStaticMarkup(renderCard())
     assert.match(html, /<img/)
     assert.match(html, /범용 AI 상용화/)
-    assert.match(html, /2개월에 발견/)
+    assert.match(html, /2월에 기록/)
     assert.match(html, /카드 크게 보기/)
     assert.doesNotMatch(html, /\?\?\?/)
   } finally {
@@ -82,7 +86,7 @@ function findElement(node: ReactNode, predicate: (element: ReactElement<ElementP
 test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연결된다', async (context) => {
   const consoleError = context.mock.method(console, 'error')
   // 기존 Vite 변환기를 사용하므로 TSX 테스트용 라이브러리를 추가하지 않습니다.
-  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
     const modules = await Promise.all([
       server.ssrLoadModule('/src/pages/Game-main/GameMainPage.tsx'),

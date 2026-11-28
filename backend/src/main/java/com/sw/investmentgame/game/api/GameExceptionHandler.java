@@ -31,6 +31,7 @@ public class GameExceptionHandler {
             case INVALID_NICKNAME -> HttpStatus.BAD_REQUEST;
             case GAME_NOT_FINISHED, RESULT_ALREADY_SUBMITTED -> HttpStatus.CONFLICT;
             case RESULT_OUT_OF_RANGE -> HttpStatus.UNPROCESSABLE_ENTITY;
+            case GAME_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
         };
         return ResponseEntity.status(status)
                 .body(new ErrorResponse(exception.getReason().name(), exception.getMessage()));

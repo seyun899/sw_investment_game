@@ -1,13 +1,26 @@
 -- 여기에 스키마 생성
 USE project_db;
 
+CREATE TABLE users (
+    id INT AUTO_INCREMENT NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    player_name VARCHAR(50) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_users_username (username)
+);
+
 CREATE TABLE games (
     id BINARY(16) NOT NULL,
+    user_id INT NULL,
     seed BIGINT NOT NULL,
     progress_data JSON,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
     ended_at DATETIME,
-    PRIMARY KEY(id)
+    PRIMARY KEY(id),
+    CONSTRAINT fk_games_users
+        FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
 CREATE TABLE assets (
@@ -56,13 +69,10 @@ CREATE TABLE quests (
 
 CREATE TABLE quest_reward_events (
     quest_id INT NOT NULL,
-    event_id INT NOT NULL,
+    event_id VARCHAR(100) NOT NULL,
 
     PRIMARY KEY(quest_id, event_id),
 
     CONSTRAINT fk_quest_reward_events_quest
-        FOREIGN KEY (quest_id) REFERENCES quests(id),
-
-    CONSTRAINT fk_quest_reward_events_event
-        FOREIGN KEY (event_id) REFERENCES market_events(id)
+        FOREIGN KEY (quest_id) REFERENCES quests(id)
 );

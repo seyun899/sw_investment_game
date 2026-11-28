@@ -19,7 +19,7 @@ class GameProgressTest {
     @Test
     void createsVersionedSnapshotWithPricesAndEmptyPortfolio() {
         List<AssetCatalogItem> catalog = new ArrayList<>(List.of(asset));
-        GameProgress progress = GameProgress.start(game, catalog);
+        GameProgress progress = GameProgress.start(game, catalog, List.of());
         catalog.clear();
 
         assertThat(progress.schemaVersion()).isEqualTo(1);
@@ -39,19 +39,21 @@ class GameProgressTest {
 
     @Test
     void rejectsEmptyCatalog() {
-        assertThatIllegalArgumentException().isThrownBy(() -> GameProgress.start(game, List.of()));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> GameProgress.start(game, List.of(), List.of()));
     }
 
     @ParameterizedTest
     @ValueSource(longs = {0L, -1L})
     void rejectsNonPositivePrice(long price) {
         AssetCatalogItem invalid = new AssetCatalogItem(1, "TEST", "종목", "기술", price);
-        assertThatIllegalArgumentException().isThrownBy(() -> GameProgress.start(game, List.of(invalid)));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> GameProgress.start(game, List.of(invalid), List.of()));
     }
 
     @Test
     void rejectsDuplicateAssetIds() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> GameProgress.start(game, List.of(asset, asset)));
+                .isThrownBy(() -> GameProgress.start(game, List.of(asset, asset), List.of()));
     }
 }

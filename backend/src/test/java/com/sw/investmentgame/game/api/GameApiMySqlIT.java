@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -13,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.net.InetSocketAddress;
 import java.io.IOException;
+import java.time.Instant;
 import com.sun.net.httpserver.HttpServer;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,10 +36,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -51,6 +61,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -87,6 +98,9 @@ class GameApiMySqlIT {
     private MockMvc mockMvc;
     @Autowired
     private ObjectMapper objectMapper;
+    // 수정 - 김세훈
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     @BeforeEach
     void resetDatabase() throws SQLException {
@@ -98,6 +112,20 @@ class GameApiMySqlIT {
             statement.executeUpdate("DELETE FROM assets");
             statement.executeUpdate("INSERT INTO assets (id, symbol, asset_name, category, initial_price) "
                     + "VALUES (1, 'TESTA', '테스트 에너지', '에너지', 10000), (2, 'TESTB', '테스트 ETF', 'ETF', 20000)");
+
+            // DB에 quests테스트용 데이터 삽입
+            statement.executeUpdate("DELETE FROM quest_reward_events");
+            statement.executeUpdate("DELETE FROM quests");
+
+            statement.executeUpdate("""
+                    INSERT INTO quests (id, quest_name, quest_description, condition_type, target_value)
+                    VALUES (1, '테스트 퀘스트', '테스트용 퀘스트입니다.', 'ASSET_VALUE', 10000000)
+                    """);
+
+            statement.executeUpdate("""
+                    INSERT INTO quest_reward_events (quest_id, event_id)
+                    VALUES (1, 'alien-visit'), (1, 'general-ai')
+                    """);
         }
     }
 
@@ -136,15 +164,25 @@ class GameApiMySqlIT {
                 .andExpect(content().json(body));
 
         try (Connection connection = rootConnection();
-                var statement = connection.prepareStatement("SELECT seed, OCTET_LENGTH(id), "
-                        + "JSON_EXTRACT(progress_data, '$.schemaVersion'), created_at FROM games WHERE id = ?")) {
+                var statement = connection.prepareStatement(
+                        "SELECT seed, OCTET_LENGTH(id), "
+                                + "JSON_EXTRACT(progress_data, '$.schemaVersion'), "
+                                + "JSON_EXTRACT(progress_data, '$.quests[0].rewardEventIds'), "
+                                + "created_at FROM games WHERE id = ?")) {
             statement.setBytes(1, uuidBytes(id));
             try (ResultSet row = statement.executeQuery()) {
                 assertThat(row.next()).isTrue();
                 assertThat(row.getLong(1)).isEqualTo(Long.MIN_VALUE);
                 assertThat(row.getInt(2)).isEqualTo(16);
                 assertThat(row.getInt(3)).isEqualTo(1);
-                assertThat(row.getTimestamp(4)).isNotNull();
+
+                JsonNode rewardEventIds = objectMapper.readTree(row.getString(4));
+                assertThat(rewardEventIds.isArray()).isTrue();
+                assertThat(rewardEventIds.size()).isEqualTo(2);
+                assertThat(rewardEventIds.toString())
+                        .contains("alien-visit", "general-ai");
+
+                assertThat(row.getTimestamp(5)).isNotNull();
             }
         }
     }
@@ -157,11 +195,27 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.cash").value(10_000_000))
                 .andExpect(jsonPath("$.currentMonth").value(1))
                 .andExpect(jsonPath("$.seed").doesNotExist())
+                // 수정 - 김세훈
+                .andExpect(jsonPath("$.quests").isArray())
+                .andExpect(jsonPath("$.quests").isNotEmpty())
+                //-------------
                 .andReturn().getResponse().getContentAsString();
         String second = mockMvc.perform(post("/api/games"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         assertThat(objectMapper.readTree(first).get("gameId")).isNotEqualTo(objectMapper.readTree(second).get("gameId"));
+        // 수정 - 김세훈
+        String gameId = objectMapper.readTree(first).get("gameId").asText();
+
+        String reloaded = mockMvc.perform(get("/api/games/" + gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quests").isArray())
+                .andExpect(jsonPath("$.quests").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readTree(reloaded).get("quests"))
+                .isEqualTo(objectMapper.readTree(first).get("quests"));
+        //-----------------
     }
 
     @Test
@@ -169,6 +223,70 @@ class GameApiMySqlIT {
         mockMvc.perform(get("/api/games/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("GAME_NOT_FOUND"));
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void enforcesGameOwnershipForMembersAndGuests() throws Exception {
+        // 회원 A와 회원 B 생성 및 JWT 발급
+        TestUser userA = registerTestUser("playerA");
+        TestUser userB = registerTestUser("playerB");
+
+        // 회원 A가 게임 생성
+        String memberGame = createGameId(userA.accessToken());
+
+        // DB에 회원 A의 ID가 정상적으로 저장됐는지 확인
+        try (Connection connection = rootConnection();
+                var statement = connection.prepareStatement(
+                        "SELECT user_id FROM games WHERE id = ?")) {
+            statement.setBytes(1, uuidBytes(UUID.fromString(memberGame)));
+
+            try (ResultSet row = statement.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getInt("user_id")).isEqualTo(userA.userId());
+            }
+        }
+
+        // 회원 A는 자신의 게임에 접근 가능
+        mockMvc.perform(get("/api/games/" + memberGame)
+                        .header("Authorization", "Bearer " + userA.accessToken()))
+                .andExpect(status().isOk());
+        
+        // 회원 B는 회원 A의 게임에 접근 불가
+        mockMvc.perform(get("/api/games/" + memberGame)
+                        .header("Authorization", "Bearer " + userB.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 게스트도 회원 A의 게임에 접근 불가
+        mockMvc.perform(get("/api/games/" + memberGame))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 게스트 게임 생성
+        String guestGame = createGameId();
+
+        // 게스트 게임은 user_id가 NULL
+        try (Connection connection = rootConnection();
+                var statement = connection.prepareStatement(
+                        "SELECT user_id FROM games WHERE id = ?")) {
+            statement.setBytes(1, uuidBytes(UUID.fromString(guestGame)));
+
+            try (ResultSet row = statement.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getObject("user_id")).isNull();
+            }
+        }
+
+        // 게스트는 자신의 게임에 접근 가능
+        mockMvc.perform(get("/api/games/" + guestGame))
+                .andExpect(status().isOk());
+
+        // 회원 A는 게스트 게임에 접근 불가
+        mockMvc.perform(get("/api/games/" + guestGame)
+                        .header("Authorization", "Bearer " + userA.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
     }
 
     @Test
@@ -454,6 +572,13 @@ class GameApiMySqlIT {
             statement.executeUpdate("UPDATE assets SET min_change_rate=-2.5, max_change_rate=-2.5 WHERE id=2");
         }
         String id = createGameId();
+
+        // 수정 - 김세훈
+        mockMvc.perform(get("/api/games/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quests[0].questId").value(1))
+                .andExpect(jsonPath("$.quests[0].completed").value(false));
+
         mockMvc.perform(tradeRequest(id, "1", "buy", 2)).andExpect(status().isOk());
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("UPDATE assets SET min_change_rate=20, max_change_rate=20 WHERE id=1");
@@ -465,6 +590,7 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
                 .andExpect(jsonPath("$.assets[0].price").value(11000))
                 .andExpect(jsonPath("$.portfolio.totalAssets").value(10_002_000))
+                .andExpect(jsonPath("$.quests[0].completed").value(true))
                 .andExpect(jsonPath("$.portfolio.returnRate").value(0.02))
                 .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_000))
                 .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.0))
@@ -696,6 +822,347 @@ class GameApiMySqlIT {
         assertThat(resultCount()).isOne();
     }
 
+    // 수정 - 김세훈
+    @Test
+    void enforcesOwnershipForTradeMonthAdvanceAndResultSubmission() throws Exception {
+        TestUser userA = registerTestUser("owner");
+        TestUser userB = registerTestUser("other");
+
+        String tradeGame = createGameId(userA.accessToken());
+        String monthGame = createGameId(userA.accessToken());
+        String resultGame = createGameId(userA.accessToken());
+
+        // 1. 거래 API 소유권 검증
+
+        // 소유자는 거래 가능
+        mockMvc.perform(tradeRequest(tradeGame, "1", "buy", 1)
+                        .header("Authorization", "Bearer " + userA.accessToken()))
+                .andExpect(status().isOk());
+
+        // 다른 회원은 거래 불가
+        mockMvc.perform(tradeRequest(tradeGame, "1", "buy", 1)
+                        .header("Authorization", "Bearer " + userB.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 게스트는 거래 불가
+        mockMvc.perform(tradeRequest(tradeGame, "1", "buy", 1))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+
+        // 2. 월 진행 API 소유권 검증
+
+        // 소유자는 월 진행 가능
+        mockMvc.perform(monthRequest(monthGame, "1")
+                        .header("Authorization", "Bearer " + userA.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentMonth").value(2));
+
+        // 다른 회원은 월 진행 불가
+        mockMvc.perform(monthRequest(monthGame, "1")
+                        .header("Authorization", "Bearer " + userB.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 게스트는 월 진행 불가
+        mockMvc.perform(monthRequest(monthGame, "1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 소유자의 월 진행 요청만 시장 엔진에 전달되어야 함
+        assertThat(ENGINE_CALLS.get()).isEqualTo(1);
+
+
+        // 3. 결과 제출 API 소유권 검증
+
+        String resultBody = """
+                {"nickname":"테스트 플레이어"}
+                """;
+
+        // 소유자는 게임이 아직 끝나지 않았으므로 GAME_NOT_FINISHED
+        // 즉, 소유권 검증을 통과하고 게임 상태 검증까지 도달한 것
+        mockMvc.perform(resultRequest(resultGame, resultBody)
+                        .header("Authorization", "Bearer " + userA.accessToken()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GAME_NOT_FINISHED"));
+
+        // 다른 회원은 결과 제출 불가
+        mockMvc.perform(resultRequest(resultGame, resultBody)
+                        .header("Authorization", "Bearer " + userB.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 게스트는 결과 제출 불가
+        mockMvc.perform(resultRequest(resultGame, resultBody))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GAME_ACCESS_DENIED"));
+
+        // 결과가 저장되지 않았는지 확인
+        assertThat(resultCount()).isZero();
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void usesAuthenticatedPlayerNameForMemberResultSubmission() throws Exception {
+        TestUser user = registerTestUser("member");
+
+        try (var connection = rootConnection();
+                var statement = connection.prepareStatement(
+                        "UPDATE users SET player_name = ? WHERE id = ?")) {
+            statement.setString(1, "실제 플레이어");
+            statement.setInt(2, user.userId());
+            statement.executeUpdate();
+        }
+
+        String id = createGameId(user.accessToken());
+        finishGame(id);
+
+        // 회원은 nickname 없이 결과 제출 가능
+        mockMvc.perform(resultRequest(id, "{\"nickname\":\"관리자\"}")
+                        .header("Authorization", "Bearer " + user.accessToken()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nickname").value("실제 플레이어"));
+
+        // DB에도 서버의 player_name이 저장되어야 함
+        try (var connection = rootConnection();
+                var statement = connection.prepareStatement(
+                        "SELECT player_name FROM leaderboard WHERE game_id = UUID_TO_BIN(?)")) {
+            statement.setString(1, id);
+
+            try (var row = statement.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getString("player_name")).isEqualTo("실제 플레이어");
+            }
+        }
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void registersUserAndStoresBCryptPassword() throws Exception {
+        String username = "auth-" + UUID.randomUUID().toString().replace("-", "");
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "username", username,
+                                "password", "test-password-123",
+                                "playerName", "테스트 플레이어"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.playerName").value("테스트 플레이어"))
+                .andExpect(jsonPath("$.userId").isNumber());
+
+        try (var connection = rootConnection();
+                var statement = connection.prepareStatement(
+                        "SELECT password FROM users WHERE username = ?")) {
+
+            statement.setString(1, username);
+
+            try (var row = statement.executeQuery()) {
+                assertThat(row.next()).isTrue();
+
+                String passwordHash = row.getString("password");
+
+                assertThat(passwordHash).startsWith("$2");
+                assertThat(passwordHash).isNotEqualTo("test-password-123");
+            }
+        }
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void rejectsDuplicateUsername() throws Exception {
+        String username = "duplicate-" + UUID.randomUUID().toString().replace("-", "");
+
+        String requestBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "username", username,
+                "password", "test-password-123",
+                "playerName", "테스트 플레이어"
+        ));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void logsInWithValidCredentialsAndRejectsInvalidPassword() throws Exception {
+        String username = "login-" + UUID.randomUUID().toString().replace("-", "");
+        String password = "test-password-123";
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "username", username,
+                                "password", password,
+                                "playerName", "로그인 테스트"
+                        ))))
+                .andExpect(status().isOk());
+
+        // 정상 로그인
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "username", username,
+                                "password", password
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.playerName").value("로그인 테스트"));
+
+        // 잘못된 비밀번호
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "username", username,
+                                "password", "wrong-password"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void rejectsInvalidRegistrationRequests() throws Exception {
+        // 아이디가 너무 짧은 경우
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "username": "abc",
+                                    "password": "test-password-123",
+                                    "playerName": "테스트"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        // 비밀번호가 너무 짧은 경우
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "username": "testuser",
+                                    "password": "123",
+                                    "playerName": "테스트"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        // 플레이어 이름이 비어 있는 경우
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "username": "testuser",
+                                    "password": "test-password-123",
+                                    "playerName": " "
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void rejectsBlankLoginCredentials() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "username": "",
+                                    "password": ""
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void validatesJwtEvenOnPublicEndpoints() throws Exception {
+        TestUser user = registerTestUser("jwt");
+
+        // 1. 토큰 없이 공개 API 접근
+        mockMvc.perform(get("/api/leaderboard"))
+                .andExpect(status().isOk());
+
+        // 2. 정상 JWT로 공개 API 접근
+        mockMvc.perform(get("/api/leaderboard")
+                        .header("Authorization", "Bearer " + user.accessToken()))
+                .andExpect(status().isOk());
+
+        // 3. JWT 서명을 변조
+        String[] parts = user.accessToken().split("\\.");
+        String signature = parts[2];
+
+        String tamperedSignature =
+                (signature.charAt(0) == 'A' ? "B" : "A")
+                        + signature.substring(1);
+
+        String tamperedToken =
+                parts[0] + "." + parts[1] + "." + tamperedSignature;
+
+        // 4. 변조된 JWT로 공개 API 접근
+        mockMvc.perform(get("/api/leaderboard")
+                        .header("Authorization", "Bearer " + tamperedToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void returnsConsistentErrorResponseForInvalidJwt() throws Exception {
+        mockMvc.perform(get("/api/leaderboard")
+                        .header("Authorization", "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message")
+                        .value("인증 정보가 유효하지 않거나 인증이 필요합니다."))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    // 수정 - 김세훈
+    @Test
+    void rejectsExpiredJwt() throws Exception {
+        Instant now = Instant.now();
+
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("investment-game")
+                .subject("1")
+                .issuedAt(now.minusSeconds(7200))
+                .expiresAt(now.minusSeconds(3600))
+                .claim("username", "expired-user")
+                .build();
+
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+
+        String expiredToken = jwtEncoder.encode(
+                JwtEncoderParameters.from(header, claims)
+        ).getTokenValue();
+
+        mockMvc.perform(get("/api/leaderboard")
+                        .header("Authorization", "Bearer " + expiredToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"));
+    }
+
     private static int resultCount() throws SQLException {
         try (var connection = rootConnection(); var statement = connection.createStatement();
                 var rows = statement.executeQuery("SELECT COUNT(*) FROM leaderboard")) {
@@ -774,8 +1241,22 @@ class GameApiMySqlIT {
     }
 
     private String createGameId() throws Exception {
-        String body = mockMvc.perform(post("/api/games")).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+        return createGameId(null);
+    }
+
+    private String createGameId(String accessToken) throws Exception {
+        var request = post("/api/games");
+
+        if (accessToken != null) {
+            request.header("Authorization", "Bearer " + accessToken);
+        }
+
+        String body = mockMvc.perform(request)
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
         return objectMapper.readTree(body).get("gameId").asText();
     }
 
@@ -809,6 +1290,33 @@ class GameApiMySqlIT {
     private static byte[] uuidBytes(UUID id) {
         return java.nio.ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
     }
+
+    // 수정 - 김세훈
+    private TestUser registerTestUser(String prefix) throws Exception {
+        String username = prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+
+        String response = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "username", username,
+                                "password", "test-password-123",
+                                "playerName", prefix
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        JsonNode json = objectMapper.readTree(response);
+
+        return new TestUser(
+                json.get("accessToken").asText(),
+                json.get("userId").asInt()
+        );
+    }
+
+    // 수정 - 김세훈
+    private record TestUser(String accessToken, int userId) {}
 
     @TestConfiguration
     static class FixedSeedConfiguration {

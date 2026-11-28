@@ -3,6 +3,38 @@ export type AssetCategory =
 export type AssetFilter = string
 export type TradeSide = 'buy' | 'sell'
 
+export type AugmentEffectType = 'CATEGORY_RATE_BONUS' | 'CASH_BONUS' | 'ALL_RATE_BONUS' | 'NORMAL_EVENT'
+
+export interface NormalEventDefinition {
+  id: NewsEventId
+  grade: 1 | 2 | 3
+  title: string
+  description: string
+  effects: Array<{ category: string; rate: number }>
+}
+
+export interface AugmentOption {
+  id: string
+  title: string
+  description: string
+  effectType: AugmentEffectType
+  targetCategory: string | null
+  value: number
+  durationMonths: number
+  normalEvent?: NormalEventDefinition | null
+}
+
+export interface ActiveAugment {
+  id: string
+  title: string
+  description: string
+  effectType: AugmentEffectType
+  targetCategory: string | null
+  value: number
+  remainingMonths: number
+  normalEvent?: NormalEventDefinition | null
+}
+
 export interface GameAsset {
   id: string
   name: string
@@ -25,7 +57,6 @@ export interface AssetDetailData {
 
 export interface Position {
   quantity: number
-  // 계산 시 반올림하지 않습니다. 일부 매도 후에도 이 값을 그대로 유지합니다.
   averagePrice: number
 }
 
@@ -96,6 +127,49 @@ export interface TradeFeedback {
   message: string
 }
 
+export interface TriggerNews {
+  id: string
+  title: string | null
+  description: string | null
+  discoveredMonth: number | null
+}
+
+export interface SpecialOccurrence {
+  eventId: string
+  month: number
+  newsIds: string[]
+  effects: Array<{ category: string; rate: number }>
+  cashDelta: number
+  extraMonthsSkipped: number
+  priceChanges: Array<{ assetId: string; before: number; after: number }>
+}
+
+export interface SpecialChain {
+  id: string
+  requiredNewsIds: string[]
+  discoveredCount: number
+  title: string | null
+  description: string | null
+  occurrence: SpecialOccurrence | null
+}
+
+export interface EventChainState {
+  news: TriggerNews[]
+  chains: SpecialChain[]
+  surpriseHistory: Array<{
+    eventId: string; month: number; title: string; description: string
+    targetCategory: string | null; rateDelta: number; cashDelta: number
+  }>
+  lastTransition: { fromMonth: number; toMonth: number; extraMonthsSkipped: number } | null
+}
+
+export interface GameQuest {
+  id: number
+  name: string
+  description: string
+  completed: boolean
+}
+
 export interface GameState {
   status?: 'PLAYING' | 'FINISHED'
   portfolio?: Omit<GameSummary, 'currentMonth' | 'totalMonths' | 'initialCash'> & { holdings: PortfolioHolding[] }
@@ -111,9 +185,14 @@ export interface GameState {
   pendingEventId: NewsEventId | null
   discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
+  pendingAugments: AugmentOption[]
+  activeAugments: ActiveAugment[]
+  newsTriggerCount: number
+  eventChain: EventChainState
+  canTrade?: boolean
+  quests: GameQuest[]
 }
 
-// 시연용 생성기와 실제 API 어댑터가 같은 형태의 월별 가격 스냅샷을 반환합니다.
 export interface MarketUpdate {
   month: number
   prices: Record<string, number>

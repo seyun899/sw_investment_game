@@ -64,6 +64,7 @@ function App() {
     const next = await getGameSession()
     window.history.replaceState(null, '', gameUrl(next.gameId))
     rememberGame(next.gameId)
+    setResumeId(next.gameId)
     setSession(next)
   }
 
@@ -80,6 +81,7 @@ function App() {
       setError('게임을 생성하지 못했습니다. 다시 시도해 주세요.')
     }
   }
+
 
   return session ? <GameMainPage key={session.gameId} gameId={session.gameId} initialGame={session.game} onNewGame={createGame} /> : <StartPage onStart={startGame} busy={busy} error={error}
     onResume={resumeId === null ? undefined : () => window.location.assign(gameUrl(resumeId))} />

@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test:game-ui": "node --experimental-strip-types --test tests/game-ui.test.ts",
-    "test:game": "node --experimental-strip-types --test tests/game-state.test.ts tests/mock-market.test.ts tests/game-ui.test.ts tests/game-render.test.ts tests/news-ranking.test.ts tests/leaderboard.test.ts tests/game-session.test.ts tests/game-result.test.ts",
+    "test:game": "node --experimental-strip-types --test tests/game-state.test.ts tests/mock-market.test.ts tests/game-ui.test.ts tests/game-render.test.ts tests/news-ranking.test.ts tests/leaderboard.test.ts tests/game-session.test.ts tests/game-result.test.ts tests/event-chain.test.ts tests/augment-choice.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -18,7 +18,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "eslint": "^10.14.0",

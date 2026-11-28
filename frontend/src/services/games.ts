@@ -1,17 +1,35 @@
-import type { GameAsset, GameState, MarketEvent, NewsEventId, TradeSide } from '../types/game.ts'
+import { readEventChain } from '../utils/eventChain.ts'
+import { getAuthHeaders } from './auth'
+import type {
+  ActiveAugment,
+  AugmentOption,
+  GameAsset,
+  GameState,
+  MarketEvent,
+  NewsEventId,
+  TradeSide,
+} from '../types/game.ts'
 
 export interface GameSession {
   gameId: string
   game: GameState
 }
 
-type GameResponse = Pick<GameState, 'currentMonth' | 'totalMonths' | 'initialCash' | 'cash' | 'positions' | 'histories' | 'trades'> & {
+type GameResponse = Pick<
+  GameState,
+  'currentMonth' | 'totalMonths' | 'initialCash' | 'cash' | 'positions' | 'histories' | 'trades' | 'quests'
+> & {
   gameId: string
   status: 'PLAYING' | 'FINISHED'
   assets: Omit<GameAsset, 'trend'>[]
   marketEvent: Omit<MarketEvent, 'eventId'> & { eventId: NewsEventId | null }
   eventHistory: { month: number; eventId: NewsEventId }[]
   portfolio: NonNullable<GameState['portfolio']>
+  pendingAugments?: AugmentOption[]
+  activeAugments?: ActiveAugment[]
+  eventChain?: GameState['eventChain']
+  canTrade?: boolean
+  newsTriggerCount?: number
 }
 
 export function isGameId(value: unknown): value is string {
@@ -24,7 +42,9 @@ export async function getGameSession(id?: string, signal?: AbortSignal) {
   if (id !== undefined && !isGameId(id)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const url = id === undefined ? '/api/games' : `/api/games/${id}`
   const response = await fetch(url, {
-    method: id === undefined ? 'POST' : 'GET', headers: { Accept: 'application/json' }, signal,
+    method: id === undefined ? 'POST' : 'GET',
+    headers: getAuthHeaders(),
+    signal,
     cache: 'no-store',
   })
   if (!response.ok) {
@@ -45,15 +65,29 @@ export function submitTrade(gameId: string, assetId: string, side: TradeSide, qu
 
 export async function advanceGameMonth(gameId: string, currentMonth: number) {
   const session = await postGameAction(gameId, 'months/next', { currentMonth })
-  if (session.game.currentMonth !== currentMonth + 1) throw new Error('진행된 월을 확인해 주세요.')
+  const transition = session.game.eventChain.lastTransition
+  const skipped = transition?.extraMonthsSkipped ?? 0
+  if (session.game.currentMonth !== currentMonth + 1 + skipped
+    || (session.game.eventChain.news.length > 0 && !transition)
+    || (transition && (transition.fromMonth !== currentMonth || transition.toMonth !== session.game.currentMonth))) {
+    throw new Error('진행된 월을 확인해 주세요.')
+  }
   return session
 }
 
-async function postGameAction(gameId: string, path: 'trades' | 'months/next', body: object) {
+export async function selectGameAugment(gameId: string, currentMonth: number, selectedAugmentId: string) {
+  const session = await postGameAction(gameId, 'augments/select', { currentMonth, selectedAugmentId })
+  if (session.game.currentMonth !== currentMonth || session.game.pendingAugments.length > 0) {
+    throw new Error('증강 선택 결과를 확인해 주세요.')
+  }
+  return session
+}
+
+async function postGameAction(gameId: string, path: 'trades' | 'months/next' | 'augments/select', body: object) {
   if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const response = await fetch(`/api/games/${gameId}/${path}`, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(true),
     body: JSON.stringify(body),
   })
   if (!response.ok) {
@@ -70,23 +104,53 @@ async function postGameAction(gameId: string, path: 'trades' | 'months/next', bo
 
 async function readGameResponse(response: Response, id?: string): Promise<GameSession> {
   const data: GameResponse = await response.json()
-  if (!isGameId(data.gameId) || (id && data.gameId.toLowerCase() !== id.toLowerCase())
-    || !Array.isArray(data.assets) || !Array.isArray(data.trades) || !Array.isArray(data.eventHistory)
-    || !Array.isArray(data.portfolio?.holdings) || !Number.isSafeInteger(data.cash)
-    || !Number.isInteger(data.currentMonth) || !data.marketEvent || !data.positions || !data.histories
-    || !['PLAYING', 'FINISHED'].includes(data.status)) throw new Error('게임 응답을 확인해 주세요.')
+  if (
+    !isGameId(data.gameId)
+    || (id && data.gameId.toLowerCase() !== id.toLowerCase())
+    || !Array.isArray(data.assets)
+    || !Array.isArray(data.trades)
+    || !Array.isArray(data.quests)
+    || !Array.isArray(data.eventHistory)
+    || !Array.isArray(data.portfolio?.holdings)
+    || !Number.isSafeInteger(data.cash)
+    || !Number.isInteger(data.currentMonth) || data.currentMonth < 1 || data.currentMonth > 12
+    || data.totalMonths !== 12 || (data.status === 'FINISHED') !== (data.currentMonth === 12)
+    || !data.marketEvent
+    || !data.positions
+    || !data.histories
+    || !['PLAYING', 'FINISHED'].includes(data.status)
+  ) {
+    throw new Error('게임 응답을 확인해 주세요.')
+  }
 
   const discoveredEvents: GameState['discoveredEvents'] = {}
   for (const { eventId, month } of data.eventHistory) {
     discoveredEvents[eventId] = Math.min(discoveredEvents[eventId] ?? month, month)
   }
   const game: GameState = {
-    currentMonth: data.currentMonth, totalMonths: data.totalMonths, initialCash: data.initialCash,
-    cash: data.cash, status: data.status, positions: data.positions, trades: data.trades, histories: data.histories,
-    assets: data.assets.map(asset => ({ ...asset, trend: data.histories[asset.id].map(point => point.price) })),
+    currentMonth: data.currentMonth,
+    totalMonths: data.totalMonths,
+    initialCash: data.initialCash,
+    cash: data.cash,
+    status: data.status,
+    positions: data.positions,
+    trades: data.trades,
+    quests: data.quests,
+    histories: data.histories,
+    assets: data.assets.map((asset) => ({
+      ...asset,
+      trend: data.histories[asset.id].map((point) => point.price),
+    })),
     portfolio: data.portfolio,
     marketEvent: { ...data.marketEvent, eventId: data.marketEvent.eventId ?? undefined },
-    discoveredEvents, pendingEventId: null, feedback: null,
+    discoveredEvents,
+    pendingEventId: null,
+    feedback: null,
+    pendingAugments: Array.isArray(data.pendingAugments) ? data.pendingAugments : [],
+    activeAugments: Array.isArray(data.activeAugments) ? data.activeAugments : [],
+    eventChain: readEventChain(data.eventChain, data.currentMonth),
+    canTrade: data.canTrade ?? (data.status === 'PLAYING' && !(data.pendingAugments?.length)),
+    newsTriggerCount: typeof data.newsTriggerCount === 'number' ? data.newsTriggerCount : 0,
   }
   return { gameId: data.gameId, game }
 }

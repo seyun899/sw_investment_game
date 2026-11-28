@@ -35,15 +35,15 @@ public class QuestPersistence {
                 QuestEntity.class
         ).getResultList();
 
-        Map<Integer, List<Integer>> rewardEventIds = new HashMap<>();
+        Map<Integer, List<String>> rewardEventIds = new HashMap<>();
 
         jdbc.query("""
                 SELECT quest_id, event_id
-                FROM vw_quests_events
+                FROM vw_quest_reward_events
                 ORDER BY quest_id, event_id
                 """, rs -> {
             int questId = rs.getInt("quest_id");
-            int eventId = rs.getInt("event_id");
+            String eventId = rs.getString("event_id");
 
             rewardEventIds
                     .computeIfAbsent(questId, key -> new ArrayList<>())

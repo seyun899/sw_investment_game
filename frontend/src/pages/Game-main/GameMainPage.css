@@ -23,6 +23,14 @@
 .game-main-page button:not(:disabled):not([aria-disabled='true']) { cursor: pointer; }
 .game-main-page button:disabled:not(.trade-confirm-button) { opacity: 0.45; cursor: not-allowed; }
 .game-panel { min-width: 0; border: 3px solid var(--border); background: var(--panel-bg); box-shadow: 4px 4px 0 #05081c; }
+
+.game-header-panel {display: flex; align-items: center; justify-content: space-between;}
+.news-and-event-panel { display: flex; align-items: center; gap: 10px 22px; }
+.quests-panel { height: 100%; overflow: hidden; }
+.quests-panel > p { text-align: right; }
+.quests-panel > p.completed-true {color: var(--up);}
+.quests-panel > p.completed-false > strong {color: var(--down);}
+
 .pixel-icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; vertical-align: middle; }
 .up { color: var(--up); }
 .down { color: var(--down); }

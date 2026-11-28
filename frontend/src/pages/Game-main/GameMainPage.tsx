@@ -7,20 +7,27 @@ import GameResultPanel from '../../components/Game-main/GameResultPanel'
 import GameNavigation from '../../components/Game-main/GameNavigation'
 import MarketOverview from '../../components/Game-main/MarketOverview'
 import NewsBanner from '../../components/Game-main/NewsBanner'
+import EventsPanel from '../../components/Game-main/EventsPanel'
 import NewsPanel from '../../components/Game-main/NewsPanel'
 import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
+import SpecialEventsPanel from '../../components/Game-main/SpecialEventsPanel'
+import TurnNotifications from '../../components/Game-main/TurnNotifications'
+import AugmentChoiceDialog from '../../components/Game-main/AugmentChoiceDialog'
 import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
 import type { GameState } from '../../types/game'
-import { advanceGameMonth, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
+import { advanceGameMonth, GameActionError, getGameSession, selectGameAugment, submitTrade, type GameSession } from '../../services/games'
 import { getGameSummary, getMarketOverview, getPortfolioHoldings } from '../../utils/gameCalculations'
 import { getTradeEstimate } from '../../utils/gameTransactions'
 import { createGameMainState, gameMainReducer } from './gameMainState'
 import { filterAssets, selectPriceHistory } from './gameUi'
 import './GameMainPage.css'
+import './EventChain.css'
+import './AugmentChoice.css'
+import './NewsFeed.css'
 
 interface Props {
   gameId: string
@@ -41,14 +48,21 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const holding = portfolioHoldings.find((item) => item.assetId === ui.selectedAssetId)
   const history = selectPriceHistory(game.histories[ui.selectedAssetId ?? ''] ?? [], ui.chartPeriod)
   const tradePreview = getTradeEstimate(game, ui.selectedAssetId, ui.tradeSide, ui.quantityInput)
+  const pendingAugments = game.pendingAugments ?? []
+  const activeAugments = game.activeAugments ?? []
+  const foundNews = game.eventChain.news.filter(news => news.discoveredMonth !== null).length
+
+  const quests = game.quests;
 
   const writing = useRef(false)
-  const [pending, setPending] = useState<'trade' | 'month' | null>(null)
+  const [pending, setPending] = useState<'trade' | 'month' | 'augment' | null>(null)
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const [monthNotice, setMonthNotice] = useState('')
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
 
-  async function updateGame(kind: 'trade' | 'month', request: () => Promise<GameSession>, tradeMessage?: string) {
+  console.log(quests);
+
+  async function updateGame(kind: 'trade' | 'month' | 'augment', request: () => Promise<GameSession>, tradeMessage?: string) {
     if (writing.current || needsRefresh) return
     writing.current = true
     setPending(kind)
@@ -58,13 +72,13 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
       dispatch({ type: 'serverResult', game: updated, feedback: tradeMessage ? { kind: 'success', message: tradeMessage } : null })
     } catch (error) {
       const message = error instanceof GameActionError ? error.message : kind === 'trade'
-        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
+        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.'
+          : kind === 'augment' ? '증강 선택 응답을 확인하지 못했습니다.' : '월 진행 응답을 확인하지 못했습니다.'
       const feedback = kind === 'trade' ? { kind: 'error' as const, message } : null
-      // Both POSTs may have committed before the response was lost. Recover with a GET.
       try {
         const { game: updated } = await getGameSession(gameId)
         dispatch({ type: 'serverResult', game: updated, feedback })
-        if (kind === 'month') {
+        if (kind !== 'trade') {
           setMonthNotice(updated.currentMonth === game.currentMonth
             ? `${message} 현재 ${updated.currentMonth}월입니다.` : `저장된 ${updated.currentMonth}월 상태를 불러왔습니다.`)
         }
@@ -86,18 +100,45 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   }
 
   function advanceMonth() {
-    if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths) return
+    if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths || pendingAugments.length > 0) return
     return updateGame('month', () => advanceGameMonth(gameId, game.currentMonth))
+  }
+
+  function selectAugment(augmentId: string) {
+    if (game.status === 'FINISHED' || game.currentMonth >= game.totalMonths) return
+    return updateGame('augment', () => selectGameAugment(gameId, game.currentMonth, augmentId))
   }
 
   return (
     <div className="game-main-page">
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
-        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED'} />
+        <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED' || pendingAugments.length > 0} />
+        <div className="game-panel event-status-bar game-header-panel">
+          <div className="news-and-event-panel">
+            <span>발견한 뉴스: <strong>{foundNews}건</strong></span>
+            <span>적용 중 일반 이벤트: <strong>{activeAugments.length}개</strong></span>
+            {activeAugments.map((aug, index) => (
+              <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · 결산 {aug.remainingMonths}회 남음</span>
+            ))}
+          </div>
+          <div className="quests-panel">
+            { 
+              quests.map((quest, index) => (
+                <p className={`completed-${quest.completed}`}>{quest.name} <strong>[ {quest.completed ? " 달성 " : " 미달성 "} ]</strong></p>
+              ))
+            }
+          </div>
+        </div>
+        <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectNewsView', view: 'feed' })}>
+          {pendingAugments.length > 0 && <AugmentChoiceDialog key={game.currentMonth}
+            month={game.currentMonth} augments={pendingAugments} busy={pending !== null} blocked={needsRefresh}
+            notice={needsRefresh ? refreshMessage : monthNotice} onConfirm={selectAugment}
+            onRefresh={() => window.location.reload()} />}
+        </TurnNotifications>
         {needsRefresh ? <p className="session-notice" role="alert">{refreshMessage}</p>
-          : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
-            {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
+          : (pending === 'month' || pending === 'augment' || monthNotice) && <p className="session-notice" role="status">
+            {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : pending === 'augment' ? '선택한 증강을 적용하는 중입니다.' : monthNotice}
           </p>}
         {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel onNewGame={onNewGame}
           gameId={gameId} totalAssets={gameSummary.totalAssets} returnRate={gameSummary.returnRate}
@@ -106,7 +147,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             dispatch({ type: 'selectSection', section: '랭킹' })
           }} />}
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
-        <NewsBanner event={game.marketEvent} />
+        {(ui.section === '주식' || ui.section === '이벤트') && <NewsBanner event={game.marketEvent} />}
         <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
           {ui.section === '주식' && <>
           <div className="trading-layout">
@@ -144,7 +185,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
                 onSelectSide={(side) => dispatch({ type: 'selectTradeSide', side })}
                 onQuantityChange={(value) => dispatch({ type: 'setQuantity', value })}
                 busy={pending === 'trade'}
-                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : undefined}
+                blocked={needsRefresh ? refreshMessage : pending === 'month' ? '월 진행 중입니다.' : pending === 'augment' ? '증강을 적용하는 중입니다.' : pendingAugments.length > 0 ? '이번 달 일반 이벤트를 먼저 선택해 주세요.' : undefined}
                 onConfirm={confirmTrade}
               />
             </div>
@@ -158,9 +199,13 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}
-          {ui.section === '뉴스' && <NewsPanel game={game} />}
+          {ui.section === '뉴스' && <NewsPanel game={game} view={ui.newsView} selection={ui.newsSelection}
+            onSelectView={view => dispatch({ type: 'selectNewsView', view })}
+            onSelectNode={selection => dispatch({ type: 'openNewsConnections', selection })} />}
+          {ui.section === '이벤트' && <EventsPanel game={game} />}
           {ui.section === '랭킹' && <RankingPanel key={rankingVersion} />}
           {ui.section === '업적' && <AchievementsPanel game={game} />}
+          {ui.section === '특수 이벤트' && <SpecialEventsPanel game={game} onOpenNews={id => dispatch({ type: 'openNewsConnections', selection: { kind: 'news', id } })} />}
         </main>
         <footer className="game-footer"><a href="?">시작 화면</a><span>GALAXY EXCHANGE <span className="footer-divider">/</span> 나만의 투자, 나만의 우주.</span><span>시작 자금 1,000만 원 <span className="footer-divider">·</span> 12개월 투자 시뮬레이션</span></footer>
       </div>

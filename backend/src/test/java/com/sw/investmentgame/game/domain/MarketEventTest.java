@@ -37,7 +37,7 @@ class MarketEventTest {
                 .findFirst()
                 .orElseThrow();
 
-        GameProgress start = GameProgress.start(gameA, catalog);
+        GameProgress start = GameProgress.start(gameA, catalog, List.of());
         Map<String, Long> basePrices = Map.of("1", 100_000L, "2", 10_000L);
         Map<String, Long> adjusted = MarketEventCatalog.applyEffects(start.assets(), basePrices, alienVisit);
 

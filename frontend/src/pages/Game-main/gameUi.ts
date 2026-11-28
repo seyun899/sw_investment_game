@@ -4,11 +4,15 @@ import { QUANTITY_ERROR } from '../../utils/gameTransactions.ts'
 
 export type ChartPeriod = 3 | 6 | 'all'
 export type PortfolioTab = 'holdings' | 'history'
-export type GameSection = '주식' | '뉴스' | '랭킹' | '업적'
+export type GameSection = '주식' | '뉴스' | '이벤트' | '랭킹' | '업적' | '특수 이벤트'
+export type NewsView = 'feed' | 'connections'
+export type ChainSelection = { kind: 'news' | 'event'; id: string }
 
 // 화면 선택만 관리합니다. 거래·시장 상태는 별도 GameState가 소유합니다.
 export interface GameUiState {
   section: GameSection
+  newsView: NewsView
+  newsSelection: ChainSelection | null
   selectedAssetId: string | null
   category: AssetFilter
   chartPeriod: ChartPeriod
@@ -20,6 +24,8 @@ export interface GameUiState {
 
 export type GameUiAction =
   | { type: 'selectSection'; section: GameSection }
+  | { type: 'selectNewsView'; view: NewsView }
+  | { type: 'openNewsConnections'; selection: ChainSelection | null }
   | { type: 'selectAsset'; assetId: string }
   | { type: 'selectCategory'; category: AssetFilter }
   | { type: 'selectPeriod'; period: ChartPeriod }
@@ -29,6 +35,8 @@ export type GameUiAction =
 
 export const initialGameUiState: GameUiState = {
   section: '주식',
+  newsView: 'feed',
+  newsSelection: null,
   selectedAssetId: initialAssets[0]?.id ?? null,
   category: '전체',
   chartPeriod: 'all',
@@ -58,6 +66,10 @@ export function gameUiReducer(state: GameUiState, action: GameUiAction, assets: 
   switch (action.type) {
     case 'selectSection':
       return { ...state, section: action.section }
+    case 'selectNewsView':
+      return { ...state, section: '뉴스', newsView: action.view }
+    case 'openNewsConnections':
+      return { ...state, section: '뉴스', newsView: 'connections', newsSelection: action.selection }
     case 'selectAsset': {
       const asset = assets.find((item) => item.id === action.assetId)
       if (!asset || asset.id === state.selectedAssetId) return state

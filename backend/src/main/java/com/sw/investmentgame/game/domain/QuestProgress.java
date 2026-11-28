@@ -9,7 +9,7 @@ public record QuestProgress(
     String description,
     String conditionType,
     Long targetValue,
-    List<Integer> rewardEventIds,
+    List<String> rewardEventIds,
     boolean completed
 ) {
     public QuestProgress {

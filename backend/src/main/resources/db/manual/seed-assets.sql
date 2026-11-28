@@ -3,6 +3,8 @@
 -- Target: feature/db-schema at 9d0755d6aae2e85811328c241e0aec73e4873d4b.
 -- Keep existing rows and DB-generated IDs. Add only symbols that are missing.
 
+SET NAMES utf8mb4;
+
 INSERT INTO assets (symbol, asset_name, category, initial_price, min_change_rate, max_change_rate)
 SELECT catalog.symbol, catalog.asset_name, catalog.category, catalog.initial_price, catalog.min_change_rate, catalog.max_change_rate
 FROM (
@@ -58,3 +60,5 @@ FROM (
 WHERE NOT EXISTS (
     SELECT 1 FROM assets AS existing WHERE existing.symbol = catalog.symbol
 );
+
+INSERT INTO quests (quest_name, quest_description, condition_type, target_value) VALUES ('현재 자산 2000만원 이상 달성하기', '설명', 'ASSET_VALUE', 20000000);

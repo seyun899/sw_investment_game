@@ -1,11 +1,14 @@
 package com.sw.investmentgame.game.application;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import com.sw.investmentgame.game.domain.GameProgress;
+import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.domain.QuestCondition;
 import com.sw.investmentgame.game.domain.QuestProgress;
 import com.sw.investmentgame.game.persistence.QuestPersistence;
@@ -26,9 +29,31 @@ public class QuestService {
     }
 
     public List<QuestProgress> initialize() {
-        return persistence.findAll().stream()
+
+        Set<String> validEventIds = MarketEventCatalog.all().stream()
+                .map(MarketEventCatalog.EventDefinition::id)
+                .collect(Collectors.toSet());
+
+        List<QuestProgress> quests = persistence.findAll().stream()
                 .map(QuestProgress::from)
                 .toList();
+
+        for (QuestProgress quest : quests) {
+            List<String> invalidEventIds = quest.rewardEventIds().stream()
+                    .filter(eventId -> !validEventIds.contains(eventId))
+                    .toList();
+
+            if (!invalidEventIds.isEmpty()) {
+                throw new IllegalStateException(
+                        "존재하지 않는 시장 이벤트 ID입니다. questId="
+                                + quest.questId()
+                                + ", eventIds="
+                                + invalidEventIds
+                );
+            }
+        }
+
+        return quests;
     }
 
     public GameProgress evaluate(GameProgress progress) {

@@ -9,7 +9,7 @@ public record QuestDefinition(
     String description,
     String conditionType,
     Long targetValue,
-    List<Integer> rewardEventIds
+    List<String> rewardEventIds
 ) {
     public QuestDefinition {
         rewardEventIds = rewardEventIds == null

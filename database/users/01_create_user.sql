@@ -4,6 +4,9 @@ CREATE USER 'investment_app'@'%'
 IDENTIFIED BY '1111';
 
 -- 데이터 조회
+GRANT SELECT ON project_db.vw_users
+TO 'investment_app'@'%';
+
 GRANT SELECT ON project_db.vw_games
 TO 'investment_app'@'%';
 
@@ -22,6 +25,9 @@ TO 'investment_app'@'%';
 GRANT SELECT ON project_db.vw_quests_events
 TO 'investment_app'@'%';
 
+-- 신규 유저 생성
+GRANT INSERT ON project_db.vw_users
+TO 'investment_app'@'%';
 
 -- 신규 게임 생성
 GRANT INSERT ON project_db.vw_games

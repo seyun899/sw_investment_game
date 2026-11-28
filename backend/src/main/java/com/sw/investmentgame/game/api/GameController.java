@@ -3,6 +3,7 @@ package com.sw.investmentgame.game.api;
 import java.net.URI;
 import java.util.UUID;
 
+import com.sw.investmentgame.common.security.CurrentUser;
 import com.sw.investmentgame.game.application.GameService;
 import com.sw.investmentgame.game.domain.GameResult;
 import org.springframework.context.annotation.Profile;
@@ -22,13 +23,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class GameController {
 
     private final GameService gameService;
+    private final CurrentUser currentUser;
 
-    public GameController(GameService gameService) {
+    public GameController(GameService gameService, CurrentUser currentUser) {
         this.gameService = gameService;
+        this.currentUser = currentUser;
     }
 
     @PostMapping
     public ResponseEntity<GameResponse> create() {
+        // 회원 또는 게스트 게임 생성
         GameResponse response = GameResponse.from(gameService.create());
         return ResponseEntity.created(URI.create("/api/games/" + response.gameId())).body(response);
     }
@@ -40,8 +44,15 @@ public class GameController {
 
     @PostMapping("/{gameId}/result")
     @ResponseStatus(HttpStatus.CREATED)
-    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request) {
-        return gameService.submitResult(gameId, request.validatedNickname());
+    public GameResult submitResult(
+            @PathVariable UUID gameId,
+            @RequestBody SubmitResultRequest request) {
+
+        String nickname = currentUser.getUserId() == null
+                ? request.validatedNickname()
+                : null;
+
+        return gameService.submitResult(gameId, nickname);
     }
 
     @PostMapping("/{gameId}/trades")

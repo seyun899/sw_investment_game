@@ -2,6 +2,8 @@ package com.sw.investmentgame.game.application;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.List;
+import java.util.Objects;
 
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
@@ -15,12 +17,14 @@ import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
+import com.sw.investmentgame.game.domain.LeaderboardEntry;
+import com.sw.investmentgame.auth.application.UserService;
+import com.sw.investmentgame.common.security.CurrentUser;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import com.sw.investmentgame.game.domain.LeaderboardEntry;
 
 @Service
 @Profile("db")
@@ -30,16 +34,29 @@ public class GameService {
     private final GamePersistence persistence;
     private final MarketEngine marketEngine;
     private final QuestService questService;
+    private final CurrentUser currentUser;
+    private final UserService userService;
 
-    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine, QuestService questService) {
+    public GameService(
+            GameFactory gameFactory,
+            GamePersistence persistence,
+            MarketEngine marketEngine,
+            QuestService questService,
+            CurrentUser currentUser,
+            UserService userService) {
+
         this.gameFactory = gameFactory;
         this.persistence = persistence;
         this.marketEngine = marketEngine;
         this.questService = questService;
+        this.currentUser = currentUser;
+        this.userService = userService;
     }
 
     @Transactional
     public GameEntity create() {
+        Integer userId = currentUser.getUserId();
+
         Game game = gameFactory.create();
 
         // quests 초기화
@@ -52,7 +69,9 @@ public class GameService {
             throw new GameException(GameException.Reason.ASSET_CATALOG_UNAVAILABLE,
                     "종목 기본 데이터가 준비되지 않았습니다.");
         }
-        GameEntity entity = new GameEntity(game.getId(), game.getSeed(), progress);
+
+        // 유저 정보 전달을 위해 userId 추가
+        GameEntity entity = new GameEntity(game.getId(), userId, game.getSeed(), progress);
         persistence.insert(entity);
         return entity;
     }
@@ -61,6 +80,8 @@ public class GameService {
     public GameEntity find(UUID id) {
         GameEntity entity = persistence.find(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        
+        validateOwnership(entity);
         validateState(entity);
         return entity;
     }
@@ -69,6 +90,8 @@ public class GameService {
     public GameEntity trade(UUID id, String assetId, String side, int quantity) {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+
+        validateOwnership(entity);
         validateState(entity);
         entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
         return entity;
@@ -78,6 +101,8 @@ public class GameService {
     public GameEntity advanceMonth(UUID id, int currentMonth) {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+
+        validateOwnership(entity);
         validateState(entity);
 
         GameProgress progress = entity.getProgress();
@@ -106,7 +131,10 @@ public class GameService {
     public GameResult submitResult(UUID id, String nickname) {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+
+        validateOwnership(entity);
         validateState(entity);
+
         GameProgress state = entity.getProgress();
         if (state.status() != GameStatus.FINISHED || state.currentMonth() != GameProgress.TOTAL_MONTHS) {
             throw new GameException(GameException.Reason.GAME_NOT_FINISHED, "12월에 종료된 게임만 결과를 제출할 수 있습니다.");
@@ -117,7 +145,22 @@ public class GameService {
                 || portfolio.returnRate().abs().compareTo(new BigDecimal("99999.99")) > 0) {
             throw new GameException(GameException.Reason.RESULT_OUT_OF_RANGE, "최종 점수가 리더보드 저장 범위를 초과했습니다.");
         }
-        var result = new GameResult(id, nickname, portfolio.totalAssets().intValueExact(), portfolio.returnRate());
+
+        String resultNickname;
+
+        if (entity.getUserId() == null) {
+            resultNickname = nickname;
+        } else {
+            resultNickname = userService.findById(entity.getUserId()).getPlayerName();
+        }
+
+        var result = new GameResult(
+            id,
+            resultNickname,
+            portfolio.totalAssets().intValueExact(),
+            portfolio.returnRate()
+        );
+
         try {
             persistence.insertResult(result);
         } catch (DuplicateKeyException exception) {
@@ -136,6 +179,17 @@ public class GameService {
         if (progress == null || progress.schemaVersion() != GameProgress.SCHEMA_VERSION) {
             throw new GameException(GameException.Reason.GAME_STATE_INVALID,
                     "지원하지 않는 게임 저장 형식입니다.");
+        }
+    }
+
+    private void validateOwnership(GameEntity entity) {
+        Integer currentUserId = currentUser.getUserId();
+
+        if (!Objects.equals(entity.getUserId(), currentUserId)) {
+            throw new GameException(
+                    GameException.Reason.GAME_ACCESS_DENIED,
+                    "게임에 접근할 권한이 없습니다."
+            );
         }
     }
 }

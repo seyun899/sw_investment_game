@@ -2,6 +2,7 @@ import { assets, gameConfig, initialMarketEvent } from '../data/mockGameData.ts'
 import { newsEvents } from '../data/newsEvents.ts'
 import type { GameAction, GameState } from '../types/game.ts'
 import { validateTrade } from './gameTransactions.ts'
+import { emptyEventChain } from './eventChain.ts'
 
 export function createInitialGameState(): GameState {
   return {
@@ -16,6 +17,10 @@ export function createInitialGameState(): GameState {
     pendingEventId: null,
     discoveredEvents: {},
     feedback: null,
+    pendingAugments: [],
+    activeAugments: [],
+    newsTriggerCount: 0,
+    eventChain: emptyEventChain(),
   }
 }
 

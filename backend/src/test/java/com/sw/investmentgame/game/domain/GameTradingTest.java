@@ -33,6 +33,34 @@ class GameTradingTest {
         assertThat(original.trades()).isEmpty();
     }
 
+    // 수정 - 김세훈
+    @Test
+    void preservesQuestProgressAfterTrading() {
+        var quests = List.of(
+                new QuestProgress(
+                        1, "첫 투자", "첫 투자 진행",
+                        "ASSET_VALUE", 10_000_000L,
+                        List.of("alien-visit"), false
+                ),
+                new QuestProgress(
+                        2, "자산 달성", "목표 자산 달성",
+                        "ASSET_VALUE", 20_000_000L,
+                        List.of("general-ai"), true
+                )
+        );
+
+        var original = state(
+                10_000_000, 10_000, Map.of(), GameStatus.PLAYING
+        ).withQuests(quests);
+
+        var next = GameTrading.execute(original, "1", "buy", 2);
+
+        assertThat(next.quests()).containsExactlyElementsOf(quests);
+        assertThat(next.quests().get(0).completed()).isFalse();
+        assertThat(next.quests().get(1).completed()).isTrue();
+    }
+
+
     @Test
     void calculatesWeightedAverageWithoutRoundingToWon() {
         var position = new GameProgress.Position(2, BigDecimal.valueOf(10000));

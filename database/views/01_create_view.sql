@@ -1,8 +1,18 @@
 -- 여기에 뷰 생성
 
+CREATE VIEW vw_users AS
+SELECT
+    id,
+    username,
+    password,
+    player_name,
+    created_at
+FROM users;
+
 CREATE VIEW vw_games AS
 SELECT 
     id,
+    user_id,
     seed,
     progress_data,
     created_at,
@@ -64,19 +74,6 @@ FROM quests;
 
 CREATE VIEW vw_quest_reward_events AS
 SELECT
-    quest_id
+    quest_id,
     event_id
-FROM quest_reward_events
-
-CREATE VIEW vw_quests_events AS
-SELECT
-    r.quest_id AS quest_id,
-    m.id AS event_id,
-    m.event_name AS name,
-    m.event_description AS description,
-    m.grade AS grade,
-    m.target_category AS target_category,
-    m.impact_data AS impact_data
-FROM quest_reward_events AS r
-INNER JOIN market_events AS m
-    ON r.event_id = m.id;
+FROM quest_reward_events;
