@@ -60,8 +60,6 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const [monthNotice, setMonthNotice] = useState('')
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
 
-  console.log(quests);
-
   async function updateGame(kind: 'trade' | 'month' | 'augment', request: () => Promise<GameSession>, tradeMessage?: string) {
     if (writing.current || needsRefresh) return
     writing.current = true
