@@ -1,8 +1,11 @@
 package com.sw.investmentgame.game.application;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.sw.investmentgame.game.domain.ActiveAugment;
@@ -28,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("db")
 public class GameService {
+
+    private static final BigDecimal BONUS_RATE_0_5_PCT = new BigDecimal("0.005");
 
     private final GameFactory gameFactory;
     private final GamePersistence persistence;
@@ -86,19 +91,7 @@ public class GameService {
 
         int nextMonth = currentMonth + 1;
 
-        if (progress.pendingAugments().isEmpty() && selectedAugmentId != null && !selectedAugmentId.isBlank()) {
-            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
-            GameProgress waitingState = new GameProgress(
-                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
-                    progress.initialCash(), progress.cash(), progress.status(),
-                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
-                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
-            entity.updateProgress(waitingState);
-            return entity;
-        }
-
-        if (progress.pendingAugments().isEmpty() && selectedAugmentId == null) {
+        if (progress.pendingAugments().isEmpty()) {
             List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
             GameProgress waitingState = new GameProgress(
                     progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
@@ -116,19 +109,18 @@ public class GameService {
                         .filter(aug -> !aug.isExpired())
                         .toList());
         long updatedCash = progress.cash();
-        if (!progress.pendingAugments().isEmpty()) {
-            if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
-                throw new IllegalArgumentException("선택한 증강 ID를 지정해 주세요.");
-            }
-            AugmentOption chosen = progress.pendingAugments().stream()
-                    .filter(opt -> opt.id().equals(selectedAugmentId))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
-            if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
-                updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
-            } else if (chosen.durationMonths() > 0) {
-                updatedActive.add(chosen.toActive());
-            }
+
+        if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
+            throw new IllegalArgumentException("선택한 증강 ID를 지정해 주세요.");
+        }
+        AugmentOption chosen = progress.pendingAugments().stream()
+                .filter(opt -> opt.id().equals(selectedAugmentId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
+        if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
+            updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
+        } else if (chosen.durationMonths() > 0) {
+            updatedActive.add(chosen.toActive());
         }
 
         var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
@@ -140,8 +132,14 @@ public class GameService {
             updatedCash = Math.max(0L, Math.addExact(updatedCash, surprise.cashDelta()));
         }
 
+        // 1. 관망 보너스: 해당 월에 매수/매도 거래가 없으면 잔여 현금의 0.5% 지급
+        updatedCash = applyWatchBonus(progress, currentMonth, updatedCash);
+
         var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
                 progress.assets(), marketPrices, updatedActive, surprise);
+
+        // 2. 첫 매수 보너스(+0.5%p) & 3개월 이상 연속 보유 보너스(+0.5%p) 반영
+        Map<String, Long> bonusedPrices = applyHoldingAndFirstBuyBonuses(progress, currentMonth, finalPrices);
 
         List<ActiveAugment> nextActive = List.copyOf(updatedActive);
 
@@ -156,7 +154,7 @@ public class GameService {
                 progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
                 List.of(), nextActive, finalTriggerCount);
 
-        GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, finalPrices, event);
+        GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, bonusedPrices, event);
 
         if (triggerSpecial) {
             var special = SpecialEventCatalog.disasterSpecialEvent();
@@ -202,11 +200,89 @@ public class GameService {
         return persistence.findLeaderboard();
     }
 
+    private long applyWatchBonus(GameProgress progress, int currentMonth, long cash) {
+        if (cash <= 0L || progress.trades() == null) {
+            return cash;
+        }
+        boolean tradedThisMonth = progress.trades().stream()
+                .anyMatch(trade -> trade.month() == currentMonth);
+        if (tradedThisMonth) {
+            return cash;
+        }
+        long bonus = BigDecimal.valueOf(cash)
+                .multiply(BONUS_RATE_0_5_PCT)
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
+        return Math.addExact(cash, bonus);
+    }
+
+    private Map<String, Long> applyHoldingAndFirstBuyBonuses(
+            GameProgress progress,
+            int currentMonth,
+            Map<String, Long> basePrices) {
+        if (basePrices == null || basePrices.isEmpty() || progress.positions() == null || progress.positions().isEmpty()) {
+            return basePrices;
+        }
+
+        List<GameProgress.Trade> trades = progress.trades() == null ? List.of() : progress.trades();
+        Map<String, Long> adjusted = new HashMap<>(basePrices);
+
+        for (GameProgress.Asset asset : progress.assets()) {
+            String assetId = asset.id();
+            GameProgress.Position position = progress.positions().get(assetId);
+            if (position == null || position.quantity() <= 0) {
+                continue;
+            }
+            Long currentPrice = adjusted.get(assetId);
+            if (currentPrice == null || currentPrice <= 0L) {
+                continue;
+            }
+
+            BigDecimal bonusRateSum = BigDecimal.ZERO;
+
+            // 해당 달 첫 매수 종목 보너스 (+0.5%p)
+            var firstBuyMonth = trades.stream()
+                    .filter(t -> assetId.equals(t.assetId()))
+                    .filter(t -> "BUY".equalsIgnoreCase(t.side()))
+                    .mapToInt(GameProgress.Trade::month)
+                    .min();
+            if (firstBuyMonth.isPresent() && firstBuyMonth.getAsInt() == currentMonth) {
+                bonusRateSum = bonusRateSum.add(BONUS_RATE_0_5_PCT);
+            }
+
+            // 3개월 이상 연속 보유 종목 보너스 (+0.5%p)
+            if (currentMonth >= 3) {
+                int windowStart = currentMonth - 2;
+                boolean soldInWindow = trades.stream()
+                        .filter(t -> assetId.equals(t.assetId()))
+                        .filter(t -> "SELL".equalsIgnoreCase(t.side()))
+                        .anyMatch(t -> t.month() >= windowStart && t.month() <= currentMonth);
+                if (!soldInWindow) {
+                    bonusRateSum = bonusRateSum.add(BONUS_RATE_0_5_PCT);
+                }
+            }
+
+            if (bonusRateSum.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal multiplier = BigDecimal.ONE.add(bonusRateSum);
+                long boostedPrice = Math.max(
+                        1L,
+                        BigDecimal.valueOf(currentPrice)
+                                .multiply(multiplier)
+                                .setScale(0, RoundingMode.HALF_UP)
+                                .longValue()
+                );
+                adjusted.put(assetId, boostedPrice);
+            }
+        }
+
+        return adjusted;
+    }
+
     private void validateState(GameEntity entity) {
         GameProgress progress = entity.getProgress();
         if (progress == null || progress.schemaVersion() != GameProgress.SCHEMA_VERSION) {
             throw new GameException(GameException.Reason.GAME_STATE_INVALID,
-                    "지원하지 않는 게임 저장 형식입니다.");
+                    "지원하지 않는 게임 상태 형식입니다.");
         }
     }
 }
