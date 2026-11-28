@@ -91,18 +91,6 @@ public class GameService {
 
         int nextMonth = currentMonth + 1;
 
-        if (progress.pendingAugments().isEmpty()) {
-            List<AugmentOption> choices = SpecialEventCatalog.rollThreeAugments(entity.getSeed(), nextMonth);
-            GameProgress waitingState = new GameProgress(
-                    progress.schemaVersion(), progress.currentMonth(), progress.totalMonths(),
-                    progress.initialCash(), progress.cash(), progress.status(),
-                    progress.assets(), progress.positions(), progress.histories(), progress.trades(),
-                    progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    choices, progress.activeAugments(), progress.newsTriggerCount());
-            entity.updateProgress(waitingState);
-            return entity;
-        }
-
         List<ActiveAugment> updatedActive = new ArrayList<>(
                 progress.activeAugments().stream()
                         .map(ActiveAugment::decrementMonth)
@@ -110,17 +98,16 @@ public class GameService {
                         .toList());
         long updatedCash = progress.cash();
 
-        if (selectedAugmentId == null || selectedAugmentId.isBlank()) {
-            throw new IllegalArgumentException("선택한 증강 ID를 지정해 주세요.");
-        }
-        AugmentOption chosen = progress.pendingAugments().stream()
-                .filter(opt -> opt.id().equals(selectedAugmentId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
-        if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
-            updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
-        } else if (chosen.durationMonths() > 0) {
-            updatedActive.add(chosen.toActive());
+        if (selectedAugmentId != null && !selectedAugmentId.isBlank()) {
+            AugmentOption chosen = progress.pendingAugments().stream()
+                    .filter(opt -> opt.id().equals(selectedAugmentId))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
+            if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
+                updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
+            } else if (chosen.durationMonths() > 0) {
+                updatedActive.add(chosen.toActive());
+            }
         }
 
         var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());

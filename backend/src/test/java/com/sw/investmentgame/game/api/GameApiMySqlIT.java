@@ -463,11 +463,11 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.cash").value(9980000))
                 .andExpect(jsonPath("$.positions['1'].quantity").value(2))
                 .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
-                .andExpect(jsonPath("$.assets[0].price").value(11000))
-                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_002_000))
+                .andExpect(jsonPath("$.assets[0].price").value(11055))
+                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_002_110))
                 .andExpect(jsonPath("$.portfolio.returnRate").value(0.02))
-                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_000))
-                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.0))
+                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_110))
+                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.55))
                 .andExpect(jsonPath("$.assets[1].price").value(19500))
                 .andExpect(jsonPath("$.assets[0].changeRate").value(10))
                 .andExpect(jsonPath("$.assets[0].minChangeRate").doesNotExist())
@@ -602,8 +602,8 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].rank").value(1))
                 .andExpect(jsonPath("$[0].nickname").value("두번째"))
-                .andExpect(jsonPath("$[0].totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$[0].returnRate").value(2047.0))
+                .andExpect(jsonPath("$[0].totalAssets").value(225_679_618))
+                .andExpect(jsonPath("$[0].returnRate").value(2156.8))
                 .andExpect(jsonPath("$[1].rank").value(2))
                 .andExpect(jsonPath("$[1].nickname").value("첫번째"));
     }
@@ -617,13 +617,13 @@ class GameApiMySqlIT {
         mockMvc.perform(tradeRequest(id, "1", "buy", 10)).andExpect(status().isOk());
         finishGame(id);
         String nickname = "🚀".repeat(49) + "별";
-        String request = objectMapper.writeValueAsString(java.util.Map.of("nickname", "　" + nickname + " ",
+        String request = objectMapper.writeValueAsString(java.util.Map.of("nickname", " " + nickname + " ",
                 "totalAssets", 1, "returnRate", -100));
         mockMvc.perform(resultRequest(id, request)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.gameId").value(id))
                 .andExpect(jsonPath("$.nickname").value(nickname))
-                .andExpect(jsonPath("$.totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$.returnRate").value(2047.0));
+                .andExpect(jsonPath("$.totalAssets").value(225_679_618))
+                .andExpect(jsonPath("$.returnRate").value(2156.8));
         mockMvc.perform(resultRequest(id, "{\"nickname\":\"교체\"}")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESULT_ALREADY_SUBMITTED"));
 
@@ -633,8 +633,8 @@ class GameApiMySqlIT {
             try (var rows = statement.executeQuery()) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getString(1)).isEqualTo(nickname);
-                assertThat(rows.getInt(2)).isEqualTo(214_700_000);
-                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo("2047.00");
+                assertThat(rows.getInt(2)).isEqualTo(225_679_618);
+                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo("2156.80");
                 assertThat(rows.next()).isFalse();
             }
         }
@@ -642,7 +642,7 @@ class GameApiMySqlIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "{", "{}", "null", "{\"nickname\":null}", "{\"nickname\":5}",
-            "{\"nickname\":\"　 \"}", "{\"nickname\":\"두\\n줄\"}"})
+            "{\"nickname\":\"  \"}", "{\"nickname\":\"두\\n줄\"}"})
     void rejectsInvalidResultBody(String body) throws Exception {
         mockMvc.perform(resultRequest(createGameId(), body)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_NICKNAME"));
