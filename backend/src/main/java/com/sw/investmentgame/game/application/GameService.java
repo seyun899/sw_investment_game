@@ -1,8 +1,11 @@
 package com.sw.investmentgame.game.application;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.sw.investmentgame.game.domain.ActiveAugment;
@@ -28,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("db")
 public class GameService {
+
+    private static final BigDecimal BEHAVIOR_BONUS_RATE = new BigDecimal("0.005");
+    private static final BigDecimal STANDBY_BONUS_RATE = new BigDecimal("0.005");
 
     private final GameFactory gameFactory;
     private final GamePersistence persistence;
@@ -131,6 +137,11 @@ public class GameService {
             }
         }
 
+        long standbyBonus = calculateStandbyBonus(progress, currentMonth);
+        if (standbyBonus > 0L) {
+            updatedCash = Math.addExact(updatedCash, standbyBonus);
+        }
+
         var basePrices = marketEngine.calculate(entity.getSeed(), nextMonth, progress.assets());
         var event = MarketEventCatalog.pickEvent(entity.getSeed(), nextMonth, progress.eventHistory());
         var marketPrices = MarketEventCatalog.applyEffects(progress.assets(), basePrices, event);
@@ -142,6 +153,7 @@ public class GameService {
 
         var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
                 progress.assets(), marketPrices, updatedActive, surprise);
+        finalPrices = applyHoldAndFirstBuyBonus(progress, currentMonth, finalPrices);
 
         List<ActiveAugment> nextActive = List.copyOf(updatedActive);
 
@@ -172,6 +184,78 @@ public class GameService {
 
         entity.updateProgress(advanced);
         return entity;
+    }
+
+    private long calculateStandbyBonus(GameProgress progress, int month) {
+        if (month <= 0 || progress.cash() <= 0L) {
+            return 0L;
+        }
+        boolean tradedInMonth = progress.trades().stream()
+                .anyMatch(trade -> trade.month() == month);
+        if (tradedInMonth) {
+            return 0L;
+        }
+        return BigDecimal.valueOf(progress.cash())
+                .multiply(STANDBY_BONUS_RATE)
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact();
+    }
+
+    private Map<String, Long> applyHoldAndFirstBuyBonus(
+            GameProgress progress,
+            int month,
+            Map<String, Long> prices) {
+        Map<String, Long> adjusted = new LinkedHashMap<>(prices);
+        for (GameProgress.Asset asset : progress.assets()) {
+            Long basePrice = adjusted.get(asset.id());
+            if (basePrice == null || basePrice <= 0L) {
+                continue;
+            }
+            boolean pinned = asset.minChangeRate().compareTo(asset.maxChangeRate()) == 0;
+            if (pinned) {
+                continue;
+            }
+
+            BigDecimal bonusRate = BigDecimal.ZERO;
+
+            boolean boughtInMonth = progress.trades().stream()
+                    .anyMatch(t -> t.assetId().equals(asset.id())
+                            && t.month() == month
+                            && "BUY".equalsIgnoreCase(t.side()));
+            boolean boughtBeforeMonth = progress.trades().stream()
+                    .anyMatch(t -> t.assetId().equals(asset.id())
+                            && t.month() < month
+                            && "BUY".equalsIgnoreCase(t.side()));
+            if (boughtInMonth && !boughtBeforeMonth) {
+                bonusRate = bonusRate.add(BEHAVIOR_BONUS_RATE);
+            }
+
+            GameProgress.Position pos = progress.positions().get(asset.id());
+            if (pos != null && pos.quantity() > 0 && month >= 3) {
+                int earliestBuyMonth = progress.trades().stream()
+                        .filter(t -> t.assetId().equals(asset.id()) && "BUY".equalsIgnoreCase(t.side()))
+                        .mapToInt(GameProgress.Trade::month)
+                        .min()
+                        .orElse(month);
+                boolean soldRecently = progress.trades().stream()
+                        .anyMatch(t -> t.assetId().equals(asset.id())
+                                && t.month() >= month - 2
+                                && "SELL".equalsIgnoreCase(t.side()));
+                if (month - earliestBuyMonth >= 2 && !soldRecently) {
+                    bonusRate = bonusRate.add(BEHAVIOR_BONUS_RATE);
+                }
+            }
+
+            if (bonusRate.signum() != 0) {
+                long updated = BigDecimal.valueOf(basePrice)
+                        .multiply(BigDecimal.ONE.add(bonusRate))
+                        .setScale(0, RoundingMode.HALF_UP)
+                        .max(BigDecimal.ONE)
+                        .longValueExact();
+                adjusted.put(asset.id(), updated);
+            }
+        }
+        return Map.copyOf(adjusted);
     }
 
     @Transactional
