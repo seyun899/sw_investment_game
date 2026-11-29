@@ -12,11 +12,12 @@ import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
 import DantaMiniGame from '../../components/Game-main/DantaMiniGame'
+import MonthlySettlementModal from '../../components/Game-main/MonthlySettlementModal'
 import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
 import type { GameState } from '../../types/game'
-import { advanceGameMonth, cancelDanta, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
+import { acknowledgeSettlement, advanceGameMonth, cancelDanta, GameActionError, getGameSession, submitTrade, type GameSession } from '../../services/games'
 import { getGameSummary, getMarketOverview, getPortfolioHoldings } from '../../utils/gameCalculations'
 import { getTradeEstimate } from '../../utils/gameTransactions'
 import { createGameMainState, gameMainReducer } from './gameMainState'
@@ -48,9 +49,10 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const newsTriggerCount = game.newsTriggerCount ?? 0
 
   const writing = useRef(false)
-  const [pending, setPending] = useState<'trade' | 'month' | null>(null)
+  const [pending, setPending] = useState<'trade' | 'month' | 'settlement' | null>(null)
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const [monthNotice, setMonthNotice] = useState('')
+  const [settlementError, setSettlementError] = useState('')
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
 
   useEffect(() => {
@@ -68,17 +70,19 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     dispatch({ type: 'serverResult', game: updated, feedback: null })
   }
 
-  async function updateGame(kind: 'trade' | 'month', request: () => Promise<GameSession>, tradeMessage?: string) {
+  async function updateGame(kind: 'trade' | 'month' | 'settlement', request: () => Promise<GameSession>, tradeMessage?: string) {
     if (writing.current || needsRefresh) return
     writing.current = true
     setPending(kind)
     setMonthNotice('')
+    setSettlementError('')
     try {
       const { game: updated } = await request()
       dispatch({ type: 'serverResult', game: updated, feedback: tradeMessage ? { kind: 'success', message: tradeMessage } : null })
     } catch (error) {
       const message = error instanceof GameActionError ? error.message : kind === 'trade'
-        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
+        ? '주문 응답을 확인하지 못했습니다. 거래 내역을 확인해 주세요.'
+        : kind === 'settlement' ? '정산 확인을 저장하지 못했습니다. 다시 시도해 주세요.' : '월 진행 응답을 확인하지 못했습니다.'
       const feedback = kind === 'trade' ? { kind: 'error' as const, message } : null
       try {
         const { game: updated } = await getGameSession(gameId)
@@ -87,6 +91,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
           setMonthNotice(updated.currentMonth === game.currentMonth
             ? `${message} 현재 ${updated.currentMonth}월입니다.` : `저장된 ${updated.currentMonth}월 상태를 불러왔습니다.`)
         }
+        if (kind === 'settlement') setSettlementError(message)
       } catch {
         setNeedsRefresh(true)
         dispatch({ type: 'serverResult', feedback })
@@ -114,8 +119,16 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     return updateGame('month', () => advanceGameMonth(gameId, game.currentMonth, augmentId))
   }
 
+  function confirmSettlement() {
+    if (!game.pendingSettlement) return
+    return updateGame('settlement', () => acknowledgeSettlement(gameId, game.pendingSettlement!.id))
+  }
+
   return (
     <div className="game-main-page">
+      {game.pendingSettlement && <MonthlySettlementModal key={game.pendingSettlement.id}
+        report={game.pendingSettlement} finished={game.status === 'FINISHED'} busy={pending !== null || needsRefresh}
+        error={needsRefresh ? refreshMessage : settlementError} onConfirm={() => void confirmSettlement()} />}
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
 <GameHeader
@@ -127,6 +140,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     game.status === 'FINISHED' ||
     dantaOpen ||
     Boolean(game.dantaSession)
+    || Boolean(game.pendingSettlement)
   }
 />
 
@@ -165,7 +179,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
           : (pending === 'month' || monthNotice) && <p className="session-notice" role="status">
             {pending === 'month' ? '다음 달 시장을 불러오는 중입니다.' : monthNotice}
           </p>}
-        {game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel onNewGame={onNewGame}
+        {!game.pendingSettlement && game.status === 'FINISHED' && game.currentMonth === game.totalMonths && <GameResultPanel onNewGame={onNewGame}
           gameId={gameId} totalAssets={gameSummary.totalAssets} returnRate={gameSummary.returnRate}
           onShowRanking={() => {
             setRankingVersion(version => version + 1)

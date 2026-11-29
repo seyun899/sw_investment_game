@@ -76,13 +76,13 @@ public final class GameMonthly {
         GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
                 month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
                 state.performanceHistory(), nextMarketEvent, nextEventHistory,
-                0, null, state.pendingAugments(), state.activeAugments(), state.newsTriggerCount());
+                0, null, state.pendingAugments(), state.activeAugments(), state.newsTriggerCount(), state.settlementBook());
         var performanceHistory = new ArrayList<>(state.performanceHistory());
         performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
 
         return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
                 month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
                 performanceHistory, nextMarketEvent, nextEventHistory,
-                0, null, state.pendingAugments(), state.activeAugments(), state.newsTriggerCount());
+                0, null, state.pendingAugments(), state.activeAugments(), state.newsTriggerCount(), state.settlementBook());
     }
 }

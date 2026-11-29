@@ -18,6 +18,7 @@ import com.sw.investmentgame.game.domain.DantaTrading;
 import com.sw.investmentgame.game.domain.LeaderboardEntry;
 import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import com.sw.investmentgame.game.domain.Portfolio;
+import com.sw.investmentgame.game.domain.MonthlySettlement;
 import com.sw.investmentgame.game.domain.SpecialEventCatalog;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
@@ -68,6 +69,7 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+        requireSettlementConfirmed(entity.getProgress());
         entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
         return entity;
     }
@@ -77,6 +79,7 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+        requireSettlementConfirmed(entity.getProgress());
         entity.updateProgress(DantaTrading.start(entity.getProgress(), assetId, budget, quantity));
         return entity;
     }
@@ -120,6 +123,8 @@ public class GameService {
         validateState(entity);
         GameProgress progress = entity.getProgress();
         GameMonthly.checkCanAdvance(progress, currentMonth);
+        requireSettlementConfirmed(progress);
+        progress = MonthlySettlement.ensure(progress);
 
         int nextMonth = currentMonth + 1;
 
@@ -130,7 +135,7 @@ public class GameService {
                     progress.initialCash(), progress.cash(), progress.status(),
                     progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                     progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount());
+                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount(), progress.settlementBook());
             entity.updateProgress(waitingState);
             return entity;
         }
@@ -142,7 +147,7 @@ public class GameService {
                     progress.initialCash(), progress.cash(), progress.status(),
                     progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                     progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount());
+                    progress.dantaUsesMonth(), progress.dantaSession(), choices, progress.activeAugments(), progress.newsTriggerCount(), progress.settlementBook());
             entity.updateProgress(waitingState);
             return entity;
         }
@@ -163,6 +168,7 @@ public class GameService {
                     .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 증강 선택입니다."));
             if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
                 updatedCash = Math.addExact(updatedCash, chosen.value().longValueExact());
+                progress = MonthlySettlement.recordCash(progress, "증강 · " + chosen.title(), chosen.value().longValueExact());
             } else if (chosen.durationMonths() > 0) {
                 updatedActive.add(chosen.toActive());
             }
@@ -174,7 +180,9 @@ public class GameService {
 
         var surprise = SpecialEventCatalog.rollSurpriseEvent(entity.getSeed(), nextMonth);
         if (surprise != null && surprise.mode() == SpecialEventCatalog.SurpriseMode.STANDALONE && surprise.cashDelta() != 0L) {
-            updatedCash = Math.max(0L, Math.addExact(updatedCash, surprise.cashDelta()));
+            long nextCash = Math.max(0L, Math.addExact(updatedCash, surprise.cashDelta()));
+            progress = MonthlySettlement.recordCash(progress, "돌발 이벤트 · " + surprise.title(), nextCash - updatedCash);
+            updatedCash = nextCash;
         }
 
         var finalPrices = SpecialEventCatalog.applyAugmentsAndSurprise(
@@ -191,7 +199,7 @@ public class GameService {
                 progress.initialCash(), updatedCash, progress.status(),
                 progress.assets(), progress.positions(), progress.histories(), progress.trades(),
                 progress.performanceHistory(), progress.marketEvent(), progress.eventHistory(),
-                progress.dantaUsesMonth(), progress.dantaSession(), List.of(), nextActive, finalTriggerCount);
+                progress.dantaUsesMonth(), progress.dantaSession(), List.of(), nextActive, finalTriggerCount, progress.settlementBook());
 
         GameProgress advanced = GameMonthly.advance(cashApplied, currentMonth, finalPrices, event);
 
@@ -204,10 +212,10 @@ public class GameService {
                     advanced.initialCash(), advanced.cash(), nextStatus,
                     advanced.assets(), advanced.positions(), advanced.histories(), advanced.trades(),
                     advanced.performanceHistory(), advanced.marketEvent(), advanced.eventHistory(),
-                    0, null, List.of(), advanced.activeAugments(), advanced.newsTriggerCount());
+                    0, null, List.of(), advanced.activeAugments(), advanced.newsTriggerCount(), advanced.settlementBook());
         }
 
-        entity.updateProgress(advanced);
+        entity.updateProgress(MonthlySettlement.closeMonth(advanced));
         return entity;
     }
 
@@ -217,6 +225,7 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         GameProgress state = entity.getProgress();
+        requireSettlementConfirmed(state);
         if (state.status() != GameStatus.FINISHED || state.currentMonth() != GameProgress.TOTAL_MONTHS) {
             throw new GameException(GameException.Reason.GAME_NOT_FINISHED, "12월에 종료된 게임만 결과를 제출할 수 있습니다.");
         }
@@ -237,6 +246,25 @@ public class GameService {
     @Transactional(readOnly = true)
     public List<LeaderboardEntry> getLeaderboard() {
         return persistence.findLeaderboard();
+    }
+
+    @Transactional
+    public GameEntity acknowledgeSettlement(UUID id, String reportId) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        try {
+            entity.updateProgress(MonthlySettlement.acknowledge(entity.getProgress(), reportId));
+        } catch (IllegalArgumentException exception) {
+            throw new GameException(GameException.Reason.SETTLEMENT_NOT_FOUND, exception.getMessage());
+        }
+        return entity;
+    }
+
+    private void requireSettlementConfirmed(GameProgress progress) {
+        if (MonthlySettlement.pending(progress) != null) {
+            throw new GameException(GameException.Reason.SETTLEMENT_PENDING, "월간 정산을 먼저 확인해 주세요.");
+        }
     }
 
     private void validateState(GameEntity entity) {

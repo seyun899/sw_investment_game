@@ -29,6 +29,7 @@ type GameResponse = Pick<
   pendingAugments?: AugmentOption[]
   activeAugments?: ActiveAugment[]
   newsTriggerCount?: number
+  pendingSettlement?: GameState['pendingSettlement']
 }
 
 export function isGameId(value: unknown): value is string {
@@ -78,6 +79,10 @@ export function cancelDanta(gameId: string) {
   return postGameAction(gameId, 'danta/cancel', {})
 }
 
+export function acknowledgeSettlement(gameId: string, reportId: string) {
+  return postGameAction(gameId, `settlements/${encodeURIComponent(reportId)}/ack`, {})
+}
+
 export async function advanceGameMonth(
   gameId: string,
   currentMonth: number,
@@ -86,7 +91,10 @@ export async function advanceGameMonth(
   const payload = selectedAugmentId ? { currentMonth, selectedAugmentId } : { currentMonth }
   const session = await postGameAction(gameId, 'months/next', payload)
   const waitingForAugment = (session.game.pendingAugments?.length ?? 0) > 0
-  if (!waitingForAugment && session.game.currentMonth !== currentMonth + 1) {
+  const report = session.game.pendingSettlement
+  const validAdvance = session.game.currentMonth === currentMonth + 1
+    || (report?.fromMonth === currentMonth && report.toMonth === session.game.currentMonth && report.toMonth > currentMonth)
+  if (!waitingForAugment && (!validAdvance || session.game.currentMonth > session.game.totalMonths)) {
     throw new Error('진행된 월을 확인해 주세요.')
   }
   return session
@@ -158,6 +166,7 @@ async function readGameResponse(response: Response, id?: string): Promise<GameSe
     pendingAugments: Array.isArray(data.pendingAugments) ? data.pendingAugments : [],
     activeAugments: Array.isArray(data.activeAugments) ? data.activeAugments : [],
     newsTriggerCount: typeof data.newsTriggerCount === 'number' ? data.newsTriggerCount : 0,
+    pendingSettlement: data.pendingSettlement ?? null,
   }
   return { gameId: data.gameId, game }
 }

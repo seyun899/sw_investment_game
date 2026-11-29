@@ -11,6 +11,7 @@ import com.sw.investmentgame.game.domain.AugmentOption;
 import com.sw.investmentgame.game.domain.GameProgress;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.Portfolio;
+import com.sw.investmentgame.game.domain.MonthlySettlement;
 import com.sw.investmentgame.game.persistence.GameEntity;
 
 public record GameResponse(
@@ -32,7 +33,8 @@ public record GameResponse(
         GameProgress.DantaSession dantaSession,
         List<AugmentOption> pendingAugments,
         List<ActiveAugment> activeAugments,
-        int newsTriggerCount) {
+        int newsTriggerCount,
+        MonthlySettlement.Report pendingSettlement) {
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = entity.getProgress();
@@ -44,7 +46,7 @@ public record GameResponse(
                         .map(asset -> new Asset(asset.id(), asset.symbol(), asset.name(), asset.category(), asset.price(), asset.changeRate())).toList(), positions,
                 state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory(),
                 state.marketEvent(), state.eventHistory(), state.dantaUsesMonth(), state.dantaSession(),
-                state.pendingAugments(), state.activeAugments(), state.newsTriggerCount());
+                state.pendingAugments(), state.activeAugments(), state.newsTriggerCount(), MonthlySettlement.pending(state));
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

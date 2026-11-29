@@ -73,4 +73,9 @@ public class GameController {
     public GameResponse cancelDanta(@PathVariable UUID gameId) {
         return GameResponse.from(gameService.cancelDanta(gameId));
     }
+
+    @PostMapping("/{gameId}/settlements/{reportId}/ack")
+    public GameResponse acknowledgeSettlement(@PathVariable UUID gameId, @PathVariable String reportId) {
+        return GameResponse.from(gameService.acknowledgeSettlement(gameId, reportId));
+    }
 }

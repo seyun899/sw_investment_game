@@ -67,8 +67,12 @@ jobs:
           jq -e '.currentMonth == 1 and (.pendingAugments | length) == 3' "$choices"
           selected=$(jq -er '.pendingAugments[0].id' "$choices")
           payload=$(jq -nc --arg selected "$selected" '{currentMonth: 1, selectedAugmentId: $selected}')
-          curl -fsS --json "$payload" "$api/games/$id/months/next" | jq -e '.currentMonth == 2 and (.pendingAugments | length) == 0'
-          curl -fsS "$api/games/$id" | jq -e --arg id "$id" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48'
+          settlement="$RUNNER_TEMP/settlement.json"
+          curl -fsS --json "$payload" "$api/games/$id/months/next" > "$settlement"
+          jq -e '.currentMonth == 2 and (.pendingAugments | length) == 0 and .pendingSettlement.fromMonth == 1 and .pendingSettlement.toMonth == 2' "$settlement"
+          report=$(jq -er '.pendingSettlement.id' "$settlement")
+          curl -fsS "$api/games/$id" | jq -e --arg id "$id" --arg report "$report" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48 and .pendingSettlement.id == $report'
+          curl -fsS -X POST "$api/games/$id/settlements/$report/ack" | jq -e '.pendingSettlement == null and .currentMonth == 2'
 
       - name: Show service logs on failure
         if: failure()

@@ -708,6 +708,7 @@ class GameApiMySqlIT {
         for (int month = 1; month <= 11; month++) {
             mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk());
         }
+        acknowledgePendingSettlement(id);
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder resultRequest(String id, String body) {
@@ -719,6 +720,7 @@ class GameApiMySqlIT {
         var state = objectMapper.readTree(loadGame(id));
         String selectedId = null;
         if (state.get("status").asText().equals("PLAYING") && month.equals(state.get("currentMonth").asText())) {
+            acknowledgePendingSettlement(id);
             if (state.path("pendingAugments").isEmpty()) {
                 String prepared = mockMvc.perform(post("/api/games/" + id + "/months/next")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":" + month + "}"))
@@ -807,6 +809,48 @@ class GameApiMySqlIT {
     private String loadGame(String id) throws Exception {
         return mockMvc.perform(get("/api/games/" + id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    private void acknowledgePendingSettlement(String id) throws Exception {
+        var state = objectMapper.readTree(loadGame(id));
+        if (!state.path("pendingSettlement").isNull() && state.path("pendingSettlement").hasNonNull("id")) {
+            String reportId = state.path("pendingSettlement").path("id").asText();
+            mockMvc.perform(post("/api/games/" + id + "/settlements/" + reportId + "/ack"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        }
+    }
+
+    @Test
+    void persistsSettlementBlocksActionsUntilAcknowledgedAndAcknowledgesIdempotently() throws Exception {
+        String id = createGameId();
+        mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        mockMvc.perform(tradeRequest(id, "1", "buy", 2)).andExpect(status().isOk());
+        String body = mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingSettlement.fromMonth").value(1))
+                .andExpect(jsonPath("$.pendingSettlement.toMonth").value(2))
+                .andExpect(jsonPath("$.pendingSettlement.partial").value(false))
+                .andReturn().getResponse().getContentAsString();
+        var report = objectMapper.readTree(body).get("pendingSettlement");
+        assertThat(objectMapper.readTree(loadGame(id)).get("pendingSettlement")).isEqualTo(report);
+        var parsed = objectMapper.treeToValue(report, com.sw.investmentgame.game.domain.MonthlySettlement.Report.class);
+        assertThat(parsed.stockProfit().add(parsed.dantaProfit()).add(parsed.cashChange()))
+                .isEqualByComparingTo(parsed.totalChange());
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/danta/start").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assetId\":\"1\",\"budget\":100000,\"quantity\":1}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":2}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/settlements/missing/ack")).andExpect(status().isNotFound());
+        String reportId = report.get("id").asText();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(post("/api/games/" + id + "/settlements/" + reportId + "/ack"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        }
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk());
+        assertThat(objectMapper.readTree(loadGame(id)).get("pendingSettlement").isNull()).isTrue();
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder tradeRequest(

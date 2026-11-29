@@ -27,10 +27,27 @@ public record GameProgress(
         DantaSession dantaSession,
         List<AugmentOption> pendingAugments,
         List<ActiveAugment> activeAugments,
-        int newsTriggerCount) {
+        int newsTriggerCount,
+        MonthlySettlement.Book settlementBook) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
+
+    public GameProgress(int schemaVersion, int currentMonth, int totalMonths, long initialCash, long cash,
+            GameStatus status, List<Asset> assets, Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories, List<Trade> trades, List<MonthlyPerformance> performanceHistory,
+            MarketEvent marketEvent, List<OccurredEvent> eventHistory, int dantaUsesMonth, DantaSession dantaSession,
+            List<AugmentOption> pendingAugments, List<ActiveAugment> activeAugments, int newsTriggerCount) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, marketEvent, eventHistory, dantaUsesMonth, dantaSession,
+                pendingAugments, activeAugments, newsTriggerCount, null);
+    }
+
+    public GameProgress withSettlementBook(MonthlySettlement.Book book) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory,
+                dantaUsesMonth, dantaSession, pendingAugments, activeAugments, newsTriggerCount, book);
+    }
 
     public GameProgress {
         assets = List.copyOf(assets);
@@ -123,9 +140,9 @@ public record GameProgress(
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
                 List.of(), MarketEvent.initial(), List.of(), 0, null, List.of(), List.of(), 0);
         MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
-        return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
+        return MonthlySettlement.initialize(new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(firstMonth), MarketEvent.initial(), List.of(), 0, null, List.of(), List.of(), 0);
+                List.of(firstMonth), MarketEvent.initial(), List.of(), 0, null, List.of(), List.of(), 0));
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
