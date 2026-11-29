@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { MonthlySettlementReport } from '../../types/game'
-import { formatNumber, formatSignedWon, formatWon } from './formatters'
-import './MonthlySettlementModal.css'
+import { formatNumber, formatSignedWon, formatWon } from '../../components/Game-main/formatters'
+import './MonthlySettlementPage.css'
 
 interface Props {
   report: MonthlySettlementReport
@@ -13,30 +13,31 @@ interface Props {
 
 function signClass(amount: number) { return amount > 0 ? 'settlement-up' : amount < 0 ? 'settlement-down' : '' }
 
-export default function MonthlySettlementModal({ report, finished, busy, error, onConfirm }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
+export default function MonthlySettlementPage({ report, finished, busy, error, onConfirm }: Props) {
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    const previous = document.activeElement
-    const modal = dialog.current
-    modal?.showModal()
     title.current?.focus({ preventScroll: true })
-    if (modal) modal.scrollTop = 0
-    return () => {
-      modal?.close()
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
-    }
+    window.scrollTo({ top: 0, left: 0 })
   }, [])
 
-  return <dialog ref={dialog} className="monthly-settlement" aria-labelledby="settlement-title"
-    aria-describedby="settlement-period" onCancel={event => event.preventDefault()}>
+  return <div className="game-main-page settlement-page" data-result={report.totalChange > 0 ? 'gain' : report.totalChange < 0 ? 'loss' : 'flat'}>
+    <svg className="settlement-background-chart" viewBox="0 0 1200 640" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <polyline points="0,520 100,480 190,510 310,390 410,420 530,270 620,310 730,220 820,250 930,120 1040,170 1200,40" />
+    </svg>
+    <div className="settlement-brand"><span>✦ GALAXY EXCHANGE</span><span>갤럭시 증권거래소</span></div>
+    <main className="monthly-settlement" aria-labelledby="settlement-title"
+    aria-describedby="settlement-period">
+    <div className="settlement-ticket"><span>MONTHLY ASSET REPORT</span><span>SEASON 01 <b>{String(report.fromMonth).padStart(2, '0')} → {String(report.toMonth).padStart(2, '0')}</b></span></div>
     <header className="settlement-header">
-      <div><span className="settlement-kicker">GALAXY EXCHANGE / MONTHLY REPORT</span><h2 ref={title} tabIndex={-1} id="settlement-title">{report.fromMonth}월 투자 정산</h2></div>
-      <span className="settlement-next">{finished ? '최종 정산' : '다음 거래월'}<strong>{report.toMonth}월</strong></span>
+      <div><span className="settlement-kicker">GALAXY EXCHANGE / MONTHLY REPORT</span><h1 ref={title} tabIndex={-1} id="settlement-title">{report.fromMonth}월 투자 정산</h1></div>
+      <div className="settlement-header-status">
+        <div className="settlement-stamp" aria-label="정산 완료"><span>GALAXY EXCHANGE</span><strong>정산 완료</strong><span>REPORT CLOSED</span></div>
+        <span className="settlement-next">{finished ? '최종 정산' : '다음 거래월'}<strong>{report.toMonth}월</strong></span>
+      </div>
     </header>
     <p id="settlement-period" className="settlement-period">{report.fromMonth}월 → {report.toMonth}월 · 지난 정산 이후 전체 결과</p>
     {report.partial && <p className="settlement-legacy" role="note">기존 게임은 정산 기록을 시작한 시점부터 비교합니다. 이전 단타·현금 내역은 포함되지 않습니다.</p>}
-    <section className="settlement-summary" aria-label="월간 총자산 변화">
+    <div className="settlement-overview"><section className="settlement-summary" aria-label="월간 총자산 변화">
       <span>이번 달 최종 총자산</span><strong>{formatWon(report.totalAssets)}</strong>
       <div className={signClass(report.totalChange)}>{report.totalChange >= 0 ? '▲' : '▼'} {formatSignedWon(report.totalChange)} <b>{report.changeRate > 0 ? '+' : ''}{report.changeRate.toFixed(2)}%</b></div>
       <p>지난 정산 {formatWon(report.previousTotalAssets)} → 이번 정산 {formatWon(report.totalAssets)}</p>
@@ -45,9 +46,13 @@ export default function MonthlySettlementModal({ report, finished, busy, error, 
       <div><span>현금</span><strong>{formatWon(report.cash)}</strong><small>지난 정산 대비 <b className={signClass(report.cash - report.previousCash)}>{formatSignedWon(report.cash - report.previousCash)}</b></small></div>
       <div><span>보유 주식 평가액</span><strong>{formatWon(report.holdingsValue)}</strong><small>지난 정산 대비 <b className={signClass(report.holdingsValue - report.previousHoldingsValue)}>{formatSignedWon(report.holdingsValue - report.previousHoldingsValue)}</b></small></div>
     </div>
+    </div>
+    <div className="settlement-body">
     <section aria-labelledby="settlement-positions-title">
-      <div className="settlement-section-heading"><h3 id="settlement-positions-title">보유 종목 변화</h3><span>신규 매수·전량 매도 포함</span></div>
+      <div className="settlement-section-heading"><h3 id="settlement-positions-title">보유 종목 변화</h3><span className="settlement-position-count">총 {formatNumber(report.positions.length)}종목</span></div>
+      <p className="settlement-positions-caption">신규 매수·전량 매도 포함</p>
       {report.positions.length === 0 ? <p className="settlement-empty">이번 기간에 보유하거나 거래한 종목이 없습니다.</p> : <>
+        <div className="settlement-position-list" role="region" aria-labelledby="settlement-positions-title" aria-describedby="settlement-position-note" tabIndex={0}>
         <div className="settlement-table-heading"><span>종목 / 이전 → 현재 수량</span><span>이전가 → 현재가</span><span>평가액 증감</span></div>
         {report.positions.map(item => {
           const priceChange = item.price - item.previousPrice
@@ -60,7 +65,8 @@ export default function MonthlySettlementModal({ report, finished, busy, error, 
           <div><span>{formatWon(item.previousPrice)} <span className={signClass(priceChange)}>→</span></span><strong className={signClass(priceChange)}>{formatWon(item.price)}</strong></div>
           <div><strong className={signClass(valuationChange)}>{formatSignedWon(valuationChange)}</strong><span>{formatWon(previousValue)} → {formatWon(currentValue)}</span></div>
         </div>})}
-        <p className="settlement-footnote">현재 보유 수량을 기준으로 가격 변동에 따른 평가액 변화만 표시합니다.</p>
+        </div>
+        <p id="settlement-position-note" className="settlement-footnote">현재 보유 수량을 기준으로 가격 변동에 따른 평가액 변화만 표시합니다. 종목이 많으면 목록 안에서 스크롤해 확인하세요.</p>
       </>}
     </section>
     <section className="settlement-profit" aria-labelledby="settlement-profit-title">
@@ -76,9 +82,13 @@ export default function MonthlySettlementModal({ report, finished, busy, error, 
       </div>
       <p className="settlement-footnote">뉴스·증강의 주가 효과는 주식 투자 손익에 포함됩니다.</p>
     </section>
+    </div>
     <footer className="settlement-footer">
+      <div className="settlement-receipt"><span className="settlement-barcode" aria-hidden="true" /><span>GX / MONTH {String(report.fromMonth).padStart(2, '0')} / REPORT CLOSED</span></div>
       {error && <p className="settlement-error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={onConfirm}>{busy ? '정산 확인 중…' : finished ? '확인 · 게임 종료 결과 보기' : `확인 · ${report.toMonth}월 거래 시작 →`}</button>
     </footer>
-  </dialog>
+  </main>
+    <div className="settlement-page-footer"><span>GALAXY EXCHANGE</span><span>가상 자산으로 즐기는 우주 투자 전략</span></div>
+  </div>
 }

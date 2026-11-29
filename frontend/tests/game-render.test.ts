@@ -18,7 +18,7 @@ import type { MonthlySettlementReport } from '../src/types/game.ts'
 test('정산 종목 평가액 증감은 현재 수량에 대한 가격 변화만 반영하고 현재가에 등락 색상을 표시한다', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
-    const Modal = (await server.ssrLoadModule('/src/components/Game-main/MonthlySettlementModal.tsx')).default
+    const Page = (await server.ssrLoadModule('/src/pages/Monthly-settlement/MonthlySettlementPage.tsx')).default
     const cases = [
       { name: '추가 매수', previousQuantity: 1, quantity: 5, previousPrice: 100, price: 110 },
       { name: '부분 매도', previousQuantity: 10, quantity: 2, previousPrice: 100, price: 80 },
@@ -36,7 +36,23 @@ test('정산 종목 평가액 증감은 현재 수량에 대한 가격 변화만
         value: item.price * item.quantity,
         valueChange: item.price * item.quantity - item.previousPrice * item.previousQuantity })),
     }
-    const html = renderToStaticMarkup(createElement(Modal, { report, finished: false, busy: false, error: '', onConfirm: () => {} }))
+    const html = renderToStaticMarkup(createElement(Page, { report, finished: false, busy: false, error: '', onConfirm: () => {} }))
+    assert.match(html, /<main class="monthly-settlement"/)
+    assert.doesNotMatch(html, /<dialog|aria-modal/)
+    assert.match(html, /총 4종목/)
+    assert.match(html, /class="settlement-position-list" role="region" aria-labelledby="settlement-positions-title" aria-describedby="settlement-position-note" tabindex="0"/)
+    assert.match(html, /aria-label="정산 완료"/)
+    assert.match(html, /class="settlement-background-chart"[^>]*aria-hidden="true"/)
+    const manyReport = { ...report, positions: Array.from({ length: 24 }, (_, index) => ({
+      ...report.positions[0], assetId: String(index), name: `보유 종목 ${index + 1}`,
+    })) }
+    const manyHtml = renderToStaticMarkup(createElement(Page, { report: manyReport, finished: false, busy: false, error: '', onConfirm: () => {} }))
+    assert.match(manyHtml, /총 24종목/)
+    assert.equal((manyHtml.match(/class="settlement-stock"/g) ?? []).length, 24)
+    assert.match(manyHtml, /보유 종목 24/)
+    const emptyHtml = renderToStaticMarkup(createElement(Page, { report: { ...report, positions: [] }, finished: false, busy: false, error: '', onConfirm: () => {} }))
+    assert.match(emptyHtml, /총 0종목/)
+    assert.doesNotMatch(emptyHtml, /class="settlement-position-list"/)
     const positions = html.split('<div class="settlement-stock">').slice(1).map(part => part.split('</section>')[0])
     assert.match(positions[0], /class="settlement-up">→<\/span>/)
     assert.match(positions[0], /class="settlement-up">₩ 110<\/strong>/)
@@ -52,6 +68,26 @@ test('정산 종목 평가액 증감은 현재 수량에 대한 가격 변화만
     assert.match(positions[3], /<strong class="">\+₩ 0<\/strong>/)
     assert.match(positions[3], /₩ 0 → ₩ 0/)
     assert.equal(report.positions[0].valueChange, 450, '저장된 집계값은 변경하지 않는다')
+    const GameMainPage = (await server.ssrLoadModule('/src/pages/Game-main/GameMainPage.tsx')).default
+    const initialGame = { ...createGameMainState().game, pendingSettlement: report }
+    const props = { initialGame, gameId: '11111111-2222-4333-8444-555555555555', onNewGame: async () => {} }
+    const settlementScreen = renderToStaticMarkup(createElement(GameMainPage, props))
+    assert.match(settlementScreen, /1월 투자 정산/)
+    assert.doesNotMatch(settlementScreen, /다음 달 진행|게임 메뉴|id="game-content"|<dialog/)
+    const tradingScreen = renderToStaticMarkup(createElement(GameMainPage, {
+      ...props, initialGame: { ...initialGame, pendingSettlement: null },
+    }))
+    assert.match(tradingScreen, /id="game-content"/)
+    assert.doesNotMatch(tradingScreen, /id="settlement-title"/)
+    const failedConfirmation = renderToStaticMarkup(createElement(Page, {
+      report, finished: true, busy: false, error: '확인 저장 실패', onConfirm: () => {},
+    }))
+    assert.match(failedConfirmation, /role="alert">확인 저장 실패/)
+    assert.match(failedConfirmation, /확인 · 게임 종료 결과 보기/)
+    const busyConfirmation = renderToStaticMarkup(createElement(Page, {
+      report, finished: false, busy: true, error: '', onConfirm: () => {},
+    }))
+    assert.match(busyConfirmation, /disabled="">정산 확인 중…/)
   } finally {
     await server.close()
   }

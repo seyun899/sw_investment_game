@@ -12,7 +12,7 @@ import PortfolioPanel from '../../components/Game-main/PortfolioPanel'
 import RankingPanel from '../../components/Game-main/RankingPanel'
 import TradePanel from '../../components/Game-main/TradePanel'
 import DantaMiniGame from '../../components/Game-main/DantaMiniGame'
-import MonthlySettlementModal from '../../components/Game-main/MonthlySettlementModal'
+import MonthlySettlementPage from '../Monthly-settlement/MonthlySettlementPage'
 import {
   assets as catalog, assetDetails,
 } from '../../data/mockGameData'
@@ -53,7 +53,16 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const [monthNotice, setMonthNotice] = useState('')
   const [settlementError, setSettlementError] = useState('')
+  const wasShowingSettlement = useRef(Boolean(initialGame.pendingSettlement))
   const refreshMessage = '저장된 게임을 확인할 수 없습니다. 새로고침해 주세요.'
+
+  useEffect(() => {
+    if (wasShowingSettlement.current && !game.pendingSettlement) {
+      document.getElementById('game-content')?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, left: 0 })
+    }
+    wasShowingSettlement.current = Boolean(game.pendingSettlement)
+  }, [game.pendingSettlement])
 
   useEffect(() => {
     if (!initialGame.dantaSession) return
@@ -124,11 +133,14 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     return updateGame('settlement', () => acknowledgeSettlement(gameId, game.pendingSettlement!.id))
   }
 
+  if (game.pendingSettlement) {
+    return <MonthlySettlementPage key={game.pendingSettlement.id}
+        report={game.pendingSettlement} finished={game.status === 'FINISHED'} busy={pending !== null || needsRefresh}
+        error={needsRefresh ? refreshMessage : settlementError} onConfirm={() => void confirmSettlement()} />
+  }
+
   return (
     <div className="game-main-page">
-      {game.pendingSettlement && <MonthlySettlementModal key={game.pendingSettlement.id}
-        report={game.pendingSettlement} finished={game.status === 'FINISHED'} busy={pending !== null || needsRefresh}
-        error={needsRefresh ? refreshMessage : settlementError} onConfirm={() => void confirmSettlement()} />}
       <a className="skip-link" href="#game-content">게임 화면 바로가기</a>
       <div className="game-shell">
 <GameHeader
@@ -187,7 +199,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
           }} />}
         <GameNavigation section={ui.section} onSelect={(section) => dispatch({ type: 'selectSection', section })} />
         <NewsBanner event={game.marketEvent} />
-        <main id="game-content" className="game-content" aria-label={`${ui.section} 화면`}>
+        <main id="game-content" tabIndex={-1} className="game-content" aria-label={`${ui.section} 화면`}>
           {dantaOpen && selectedAsset ? <DantaMiniGame gameId={gameId} asset={selectedAsset} game={game}
             onGameUpdate={acceptDantaGame} onClose={() => setDantaOpen(false)} /> : null}
           {!dantaOpen && ui.section === '주식' && <>
