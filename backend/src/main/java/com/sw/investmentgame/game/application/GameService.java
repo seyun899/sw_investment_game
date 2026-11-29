@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
 import com.sw.investmentgame.game.domain.GameProgress;
+import com.sw.investmentgame.game.domain.GameMonthly;
 import com.sw.investmentgame.game.domain.GameResult;
 import com.sw.investmentgame.game.domain.GameStatus;
 import com.sw.investmentgame.game.domain.GameTrading;
@@ -16,6 +17,7 @@ import com.sw.investmentgame.game.domain.Portfolio;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,11 +29,19 @@ public class GameService {
     private final GameFactory gameFactory;
     private final GamePersistence persistence;
     private final MarketEngine marketEngine;
+    private final List<QuestCompletionSource> questCompletionSources;
 
     public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine) {
+        this(gameFactory, persistence, marketEngine, List.of());
+    }
+
+    @Autowired
+    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine,
+            List<QuestCompletionSource> questCompletionSources) {
         this.gameFactory = gameFactory;
         this.persistence = persistence;
         this.marketEngine = marketEngine;
+        this.questCompletionSources = List.copyOf(questCompletionSources);
     }
 
     @Transactional
@@ -77,6 +87,13 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         GameProgress progress = GameTurn.prepareChoices(entity.getProgress(), entity.getSeed());
+        GameMonthly.checkCanAdvance(progress, currentMonth);
+        if (selectedAugmentId == null && progress.pendingAugments().isEmpty()) {
+            for (var source : questCompletionSources) {
+                var chain = progress.eventChain().withCompletedQuests(source.completedQuestIds(id, progress));
+                progress = progress.withTurnState(progress.cash(), progress.pendingAugments(), progress.activeAugments(), chain);
+            }
+        }
         // Compatibility for earlier clients; selection is now a distinct, same-month action.
         GameProgress advanced = selectedAugmentId == null
                 ? GameTurn.advance(progress, entity.getSeed(), currentMonth, marketEngine::calculate)

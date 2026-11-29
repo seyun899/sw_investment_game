@@ -19,6 +19,9 @@ import com.sun.net.httpserver.HttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sw.investmentgame.game.domain.GameFactory;
+import com.sw.investmentgame.game.domain.EventChainProgress;
+import com.sw.investmentgame.game.domain.QuestEventCatalog;
+import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -215,6 +218,42 @@ class GameApiMySqlIT {
         mockMvc.perform(get("/api/games/" + id))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("GAME_STATE_INVALID"));
+    }
+
+    @Test
+    void questCompletionAndOneTimeRewardSurviveSeparateDatabaseTransactions() throws Exception {
+        String id = createGameId();
+        long seed = java.util.stream.LongStream.range(0, 1000).filter(value -> MarketEventCatalog.choices(value, 2, java.util.List.of(),
+                java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST)).stream().anyMatch(option -> option.id().equals("q01"))).findFirst().orElseThrow();
+        try (var connection = rootConnection(); var statement = connection.prepareStatement(
+                "UPDATE games SET seed = ?, progress_data = JSON_SET(progress_data, '$.eventChain.completedQuestIds', JSON_ARRAY(?)) WHERE id = ?")) {
+            statement.setLong(1, seed);
+            statement.setString(2, QuestEventCatalog.PRIMARY_CAPITAL_QUEST);
+            statement.setBytes(3, uuidBytes(UUID.fromString(id)));
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+        }
+        var offered = objectMapper.readTree(mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingAugments.length()").value(3))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(offered);
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isConflict());
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(offered);
+        var selected = objectMapper.readTree(mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":2,\"selectedAugmentId\":\"q01\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeAugments[0].normalEvent.questEvent").value(true))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(selected.path("cash")).isEqualTo(offered.path("cash"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(selected);
+        var awarded = objectMapper.readTree(mockMvc.perform(monthRequest(id, "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeAugments.length()").value(0)).andReturn().getResponse().getContentAsString());
+        long expectedCash = 10_500_000;
+        for (var surprise : awarded.path("eventChain").path("surpriseHistory")) expectedCash += surprise.path("cashDelta").asLong();
+        for (var special : awarded.path("eventChain").path("chains")) expectedCash += special.path("occurrence").path("cashDelta").asLong();
+        assertThat(awarded.path("cash").asLong()).isEqualTo(expectedCash);
+        finishGame(id);
+        int occurrences = 0;
+        for (var event : objectMapper.readTree(loadGame(id)).path("eventHistory")) if (event.path("eventId").asText().equals("q01")) occurrences++;
+        assertThat(occurrences).isEqualTo(1);
     }
 
     @Test

@@ -41,8 +41,8 @@ class MarketEventTest {
         Map<String, Long> basePrices = Map.of("1", 100_000L, "2", 10_000L);
         Map<String, Long> adjusted = MarketEventCatalog.applyEffects(start.assets(), basePrices, alienVisit);
 
-        // alien-visit: 외계 교류(세계 교류) +4% -> 104,000원, ETF는 효과 없음 -> 10,000원
-        assertEquals(104_000L, adjusted.get("1"));
+        // alien-visit: 외계 교류(세계 교류) +10% -> 110,000원, ETF는 효과 없음 -> 10,000원
+        assertEquals(110_000L, adjusted.get("1"));
         assertEquals(10_000L, adjusted.get("2"));
 
         GameProgress month2 = GameMonthly.advance(start, 1, adjusted, alienVisit);
@@ -53,7 +53,7 @@ class MarketEventTest {
         assertEquals(2, month2.eventHistory().get(0).month());
         assertEquals("alien-visit", month2.eventHistory().get(0).eventId());
         assertTrue(month2.eventHistory().get(0).effects().stream()
-                .anyMatch(eff -> eff.category().equals("외계 교류") && eff.rate().compareTo(new BigDecimal("0.04")) == 0));
+                .anyMatch(eff -> eff.category().equals("외계 교류") && eff.rate().compareTo(new BigDecimal("0.10")) == 0));
     }
 
     @Test

@@ -6,10 +6,12 @@ on:
       - feature/backend
       - 'feature/be-*'
       - feature/special-event-chain
+      - feature/quest-events-balance
     paths:
       - 'backend/**'
       - 'market-engine/**'
       - 'compose.market-engine.yml'
+      - 'scripts/QuestBalanceSimulation.java'
       - '.github/workflows/backend-tests.yml'
   pull_request:
     branches:
@@ -57,3 +59,7 @@ jobs:
 
       - name: Test and package backend
         run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true -Pmysql-integration verify
+
+      - name: Verify seven-turn quest economy with production engines
+        working-directory: .
+        run: java -cp 'backend/target/classes:market-engine/target/classes' scripts/QuestBalanceSimulation.java

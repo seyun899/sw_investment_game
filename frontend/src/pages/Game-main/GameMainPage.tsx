@@ -114,7 +114,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
           <span>발견한 뉴스: <strong>{foundNews}건</strong></span>
           <span>적용 중 일반 이벤트: <strong>{activeAugments.length}개</strong></span>
           {activeAugments.map((aug, index) => (
-            <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.title} · 결산 {aug.remainingMonths}회 남음</span>
+            <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.normalEvent?.questEvent && <span className="quest-augment-label">퀘스트</span>} {aug.title} · 결산 {aug.remainingMonths}회 남음</span>
           ))}
         </div>
         <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectNewsView', view: 'feed' })}>

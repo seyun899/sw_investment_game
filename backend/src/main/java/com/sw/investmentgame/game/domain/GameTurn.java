@@ -3,7 +3,6 @@ package com.sw.investmentgame.game.domain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Pure turn orchestration; GameService owns the transaction and row lock. */
 public final class GameTurn {
@@ -19,7 +18,7 @@ public final class GameTurn {
         if (state.status() == GameStatus.PLAYING && state.currentMonth() > 1
                 && !state.pendingAugments().isEmpty()
                 && state.pendingAugments().stream().anyMatch(option -> option.normalEvent() == null)) {
-            return state.withTurnState(state.cash(), MarketEventCatalog.choices(seed, state.currentMonth(), state.eventHistory()),
+            return state.withTurnState(state.cash(), MarketEventCatalog.choices(seed, state.currentMonth(), state.eventHistory(), state.eventChain().completedQuestIds()),
                     state.activeAugments(), state.eventChain());
         }
         return state;
@@ -53,6 +52,12 @@ public final class GameTurn {
         var surprise = TurnEventCatalog.rollSurpriseEvent(seed, expectedMonth);
         long cash = state.cash();
         var surprises = new ArrayList<>(state.eventChain().surpriseHistory());
+        for (var augment : state.activeAugments()) {
+            if (augment.remainingMonths() > 0 && augment.effectType() == AugmentOption.EffectType.NORMAL_EVENT
+                    && augment.normalEvent() != null) {
+                cash = Math.max(0L, Math.addExact(cash, augment.normalEvent().cashDelta()));
+            }
+        }
         if (surprise != null) {
             long before = cash;
             cash = Math.max(0L, Math.addExact(cash, surprise.cashDelta()));
@@ -64,7 +69,8 @@ public final class GameTurn {
         var discovered = NewsCatalog.discover(seed, expectedMonth, state.eventChain().discoveredNews());
         var specialHistory = new ArrayList<>(state.eventChain().specialEventHistory());
         int skipped = 0;
-        for (var event : SpecialEventCatalog.ready(discovered, specialHistory, Set.of())) {
+        var ready = new ArrayList<>(SpecialEventCatalog.ready(discovered, specialHistory, state.eventChain().completedQuestIds()));
+        for (var event : ready) {
             var beforePrices = prices;
             prices = SpecialEventCatalog.applyEffects(state.assets(), prices, event);
             var changes = new ArrayList<EventChainProgress.PriceChange>();
@@ -81,7 +87,7 @@ public final class GameTurn {
                     event.requiredNewsIds(), event.effects(), cash - beforeCash, eventSkip, changes));
         }
         var chain = new EventChainProgress(discovered, specialHistory, surprises,
-                new EventChainProgress.Transition(expectedMonth, targetMonth + skipped, skipped));
+                new EventChainProgress.Transition(expectedMonth, targetMonth + skipped, skipped), state.eventChain().completedQuestIds());
         var cashApplied = state.withTurnState(cash, List.of(), active, chain);
         var advanced = GameMonthly.advance(cashApplied, expectedMonth, prices);
         if (skipped > 0) {
@@ -92,7 +98,7 @@ public final class GameTurn {
             advanced = advanced.withTurnState(advanced.cash(), List.of(), ageAugments(advanced.activeAugments()), chain);
         }
         var choices = advanced.status() == GameStatus.PLAYING
-                ? MarketEventCatalog.choices(seed, advanced.currentMonth(), advanced.eventHistory()) : List.<AugmentOption>of();
+                ? MarketEventCatalog.choices(seed, advanced.currentMonth(), advanced.eventHistory(), advanced.eventChain().completedQuestIds()) : List.<AugmentOption>of();
         return advanced.withTurnState(advanced.cash(), choices, advanced.activeAugments(), chain);
     }
 

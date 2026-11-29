@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { assetCategories, assetDetails } from '../src/data/mockGameData.ts'
 import { newsEvents } from '../src/data/newsEvents.ts'
+import { eventCards } from '../src/data/eventCards.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import type { GameMainAction } from '../src/pages/Game-main/gameMainState.ts'
 import { filterAssets, selectPriceHistory } from '../src/pages/Game-main/gameUi.ts'
@@ -45,7 +46,7 @@ test('이벤트 도감은 미발견 카드를 가리고 뉴스와 별도 메뉴�
     assert.doesNotMatch(renderToStaticMarkup(nav), /유저|aria-disabled/)
 
     let html = renderToStaticMarkup(createElement(EventsPanel, { game: state.game }))
-    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, newsEvents.length)
+    assert.equal((html.match(/class="news-card-back"/g) ?? []).length, eventCards.length)
     assert.doesNotMatch(html, /<img|범용 AI 상용화|외계 바이러스 확산/)
     assert.doesNotMatch(html, /다음 달 이벤트로 선택|발생 대기 중/)
     assert.doesNotMatch(html, /GALAXY NEWS FEED|은하 뉴스 기록/)
