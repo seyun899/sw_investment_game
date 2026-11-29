@@ -133,6 +133,16 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
     return updateGame('settlement', () => acknowledgeSettlement(gameId, game.pendingSettlement!.id))
   }
 
+  function selectPortfolioAsset(assetId: string) {
+    dispatch({ type: 'selectSection', section: '주식' })
+    dispatch({ type: 'selectAsset', assetId })
+    window.requestAnimationFrame(() => {
+      const heading = document.getElementById('asset-detail-heading')
+      heading?.focus({ preventScroll: true })
+      heading?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    })
+  }
+
   if (game.pendingSettlement) {
     return <MonthlySettlementPage key={game.pendingSettlement.id}
         report={game.pendingSettlement} finished={game.status === 'FINISHED'} busy={pending !== null || needsRefresh}
@@ -252,6 +262,8 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             summary={gameSummary}
             trades={game.trades}
             activeTab={ui.portfolioTab}
+            selectedAssetId={ui.selectedAssetId}
+            onSelectAsset={selectPortfolioAsset}
             onSelectTab={(tab) => dispatch({ type: 'selectPortfolioTab', tab })}
           />
           </>}

@@ -32,7 +32,7 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
       <div className="asset-detail-heading">
         <div>
           <div className="asset-detail-name">
-            <h2 id="asset-detail-heading">{asset.name}</h2>
+            <h2 id="asset-detail-heading" tabIndex={-1}>{asset.name}</h2>
             <span className="category-badge" data-category={asset.category}>{asset.category}</span>
           </div>
           {detail && <p>{detail.description}</p>}

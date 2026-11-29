@@ -190,6 +190,8 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
       holdings: getPortfolioHoldings(state.game), assets: state.game.assets,
       summary: getGameSummary(state.game), trades: state.game.trades, activeTab: state.ui.portfolioTab,
       onSelectTab: (tab: 'holdings' | 'history') => dispatch({ type: 'selectPortfolioTab', tab }),
+      selectedAssetId: state.ui.selectedAssetId,
+      onSelectAsset: (assetId: string) => dispatch({ type: 'selectAsset', assetId }),
     })
     const button = (tree: ReactNode, label: string) => {
       const element = findElement(tree, (node) => node.type === 'button' && (node.props['aria-label'] === label || node.props.children === label))
@@ -273,6 +275,26 @@ test('React 화면의 버튼·입력·표·차트가 공통 게임 상태와 연
       assert.match(html, /1개월/)
       button(renderPortfolio(), '내 포트폴리오').props.onClick!()
       assert.equal(state.ui.portfolioTab, 'holdings')
+    })
+
+    await context.test('포트폴리오 종목 버튼은 거래 없이 선택 종목과 카테고리를 갱신한다', () => {
+      dispatch({ type: 'setQuantity', value: '3' })
+      dispatch({ type: 'executeTrade' })
+      const previousCash = state.game.cash
+      const previousPositions = state.game.positions
+      const previousTrades = state.game.trades
+      dispatch({ type: 'selectCategory', category: '바이오' })
+      assert.notEqual(state.ui.selectedAssetId, 'cosmo')
+      dispatch({ type: 'setQuantity', value: '5' })
+      button(renderPortfolio(), '코스모 에너지 상세 보기').props.onClick!()
+      assert.equal(state.ui.selectedAssetId, 'cosmo')
+      assert.equal(state.ui.category, '전체')
+      assert.equal(state.ui.quantityInput, '1')
+      assert.equal(state.game.cash, previousCash)
+      assert.equal(state.game.positions, previousPositions)
+      assert.equal(state.game.trades, previousTrades)
+      const html = renderToStaticMarkup(renderPortfolio())
+      assert.match(html, /aria-label="코스모 에너지 상세 보기" aria-pressed="true"/)
     })
 
     await context.test('월 진행·차트 기간 버튼과 마지막 달 차단이 렌더링에 반영된다', () => {
