@@ -78,7 +78,8 @@ class GameApiMySqlIT {
             .withPassword("test-password")
             .withCopyFileToContainer(MountableFile.forClasspathResource("db/init.sql"),
                     "/docker-entrypoint-initdb.d/01-test.sql")
-            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/03_quests.sql"), "/docker-entrypoint-initdb.d/03-quests.sql");
+            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/03_quests.sql"), "/docker-entrypoint-initdb.d/03-quests.sql")
+            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/04_game_history.sql"), "/docker-entrypoint-initdb.d/04-game-history.sql");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -871,6 +872,46 @@ class GameApiMySqlIT {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(1));
         mockMvc.perform(monthRequest(id, "1").header("Authorization", owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2));
+    }
+
+    @Test
+    void tracksPricesSnapshotsAndSelectedEventsPerGameAndMonth() throws Exception {
+        String first = createGameId();
+        String second = createGameId();
+        for (String id : java.util.List.of(first, second)) {
+            mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk());
+            var body = mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            var state = objectMapper.readTree(body);
+            acknowledgePendingSettlement(id);
+            String choice = state.path("pendingAugments").get(0).path("id").asText();
+            mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(java.util.Map.of("currentMonth", 2, "selectedAugmentId", choice))))
+                    .andExpect(status().isOk());
+            mockMvc.perform(monthRequest(id, "1")).andExpect(status().isConflict());
+            try (var connection = rootConnection(); var query = connection.prepareStatement("""
+                    SELECT p.current_price, h.previous_price, h.current_price, s.total_assets, e.event_id,
+                        (SELECT COUNT(*) FROM game_price_history WHERE game_id=p.game_id AND asset_id=1) AS months
+                    FROM game_asset_prices p
+                    JOIN game_price_history h ON h.game_id=p.game_id AND h.asset_id=p.asset_id AND h.month=2
+                    JOIN monthly_snapshots s ON s.game_id=p.game_id AND s.month=h.month
+                    JOIN game_event_logs e ON e.game_id=p.game_id AND e.month=h.month AND e.event_type='NORMAL'
+                    WHERE p.game_id=UUID_TO_BIN(?) AND p.asset_id=1
+                    """)) {
+                query.setString(1, id);
+                try (var row = query.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    long price = state.path("assets").get(0).path("price").asLong();
+                    assertThat(row.getLong(1)).isEqualTo(price);
+                    assertThat(row.getLong(2)).isEqualTo(10000);
+                    assertThat(row.getLong(3)).isEqualTo(price);
+                    assertThat(row.getLong(4)).isEqualTo(state.path("portfolio").path("totalAssets").asLong());
+                    assertThat(row.getString(5)).isEqualTo(choice);
+                    assertThat(row.getInt(6)).isEqualTo(2);
+                    assertThat(row.next()).isFalse();
+                }
+            }
+        }
     }
 
     private String createGameId() throws Exception {
