@@ -45,6 +45,8 @@ class EventChainBalanceTest {
                 var prices = FLAT.calculate(seed, month + 1, control.assets());
                 prices = TurnEventCatalog.applyAugmentsAndSurprise(control.assets(), prices, before.activeAugments(), surprise);
                 long cash = Math.max(0, control.cash() + (surprise == null ? 0 : surprise.cashDelta()));
+                cash += TradingBonuses.watchBonus(control, cash);
+                prices = TradingBonuses.adjustPrices(control, prices);
                 control = GameMonthly.advance(control.withTurnState(cash, List.of(), List.of(), EventChainProgress.empty()), month, prices);
                 if (state.eventChain().lastTransition().extraMonthsSkipped() > 0) {
                     var aged = before.activeAugments().stream().map(ActiveAugment::decrementMonth).filter(augment -> !augment.isExpired()).toList();

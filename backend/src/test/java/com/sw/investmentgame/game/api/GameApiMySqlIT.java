@@ -248,6 +248,11 @@ class GameApiMySqlIT {
         var awarded = objectMapper.readTree(mockMvc.perform(monthRequest(id, "2")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeAugments.length()").value(0)).andReturn().getResponse().getContentAsString());
         long expectedCash = 10_500_000;
+        for (var turn : java.util.List.of(offered, awarded)) {
+            for (var entry : turn.path("pendingSettlement").path("cashEntries")) {
+                if (entry.path("title").asText().equals("관망 보너스")) expectedCash += entry.path("amount").asLong();
+            }
+        }
         for (var surprise : awarded.path("eventChain").path("surpriseHistory")) expectedCash += surprise.path("cashDelta").asLong();
         for (var special : awarded.path("eventChain").path("chains")) expectedCash += special.path("occurrence").path("cashDelta").asLong();
         assertThat(awarded.path("cash").asLong()).isEqualTo(expectedCash);
@@ -504,13 +509,13 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.cash").value(10280000))
                 .andExpect(jsonPath("$.positions['1'].quantity").value(2))
                 .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
-                .andExpect(jsonPath("$.assets[0].price").value(11000))
-                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_302_000))
+                .andExpect(jsonPath("$.assets[0].price").value(11055))
+                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_302_110))
                 .andExpect(jsonPath("$.portfolio.returnRate").value(3.02))
-                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_000))
-                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.0))
+                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_110))
+                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.55))
                 .andExpect(jsonPath("$.assets[1].price").value(19500))
-                .andExpect(jsonPath("$.assets[0].changeRate").value(10))
+                .andExpect(jsonPath("$.assets[0].changeRate").value(10.55))
                 .andExpect(jsonPath("$.assets[0].minChangeRate").doesNotExist())
                 .andExpect(jsonPath("$.histories['1'].length()").value(2))
                 .andReturn().getResponse().getContentAsString();
@@ -640,7 +645,7 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].rank").value(1))
                 .andExpect(jsonPath("$[0].nickname").value("두번째"))
-                .andExpect(jsonPath("$[0].totalAssets").value(204_800_000 + objectMapper.readTree(loadGame(secondGame)).path("cash").intValue()))
+                .andExpect(jsonPath("$[0].totalAssets").value(objectMapper.readTree(loadGame(secondGame)).path("portfolio").path("totalAssets").intValue()))
                 .andExpect(jsonPath("$[0].returnRate").value(objectMapper.readTree(loadGame(secondGame)).path("portfolio").path("returnRate").doubleValue()))
                 .andExpect(jsonPath("$[1].rank").value(2))
                 .andExpect(jsonPath("$[1].nickname").value("첫번째"));
@@ -654,7 +659,8 @@ class GameApiMySqlIT {
         String id = createGameId();
         mockMvc.perform(tradeRequest(id, "1", "buy", 10)).andExpect(status().isOk());
         finishGame(id);
-        int expectedTotal = 204_800_000 + objectMapper.readTree(loadGame(id)).path("cash").intValue();
+        var finalState = objectMapper.readTree(loadGame(id));
+        int expectedTotal = finalState.path("cash").intValue() + 10 * finalState.path("assets").get(0).path("price").intValue();
         double expectedReturn = BigDecimal.valueOf(expectedTotal - 10_000_000L).multiply(BigDecimal.valueOf(100))
                 .divide(BigDecimal.valueOf(10_000_000), 2, java.math.RoundingMode.HALF_UP).doubleValue();
         String nickname = "🚀".repeat(49) + "별";

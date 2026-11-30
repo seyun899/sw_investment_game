@@ -65,7 +65,10 @@ public final class GameTurn {
             surprises.add(new EventChainProgress.SurpriseOccurrence(surprise.id(), expectedMonth,
                     surprise.title(), surprise.description(), surprise.targetCategory(), surprise.rateDelta(), cash - before));
         }
+        long watchBonus = TradingBonuses.watchBonus(state, cash);
+        cash = Math.addExact(cash, watchBonus);
         prices = TurnEventCatalog.applyAugmentsAndSurprise(state.assets(), prices, state.activeAugments(), surprise);
+        prices = TradingBonuses.adjustPrices(state, prices);
         var active = ageAugments(state.activeAugments());
         var discovered = NewsCatalog.discover(seed, expectedMonth, state.eventChain().discoveredNews());
         var specialHistory = new ArrayList<>(state.eventChain().specialEventHistory());
@@ -90,7 +93,8 @@ public final class GameTurn {
         var chain = new EventChainProgress(discovered, specialHistory, surprises,
                 new EventChainProgress.Transition(expectedMonth, targetMonth + skipped, skipped), state.eventChain().completedQuestIds());
         var cashApplied = state.withTurnState(cash, List.of(), active, chain);
-        cashApplied = MonthlySettlement.recordCash(cashApplied, "월간 이벤트", cash - state.cash());
+        cashApplied = MonthlySettlement.recordCash(cashApplied, "월간 이벤트", cash - state.cash() - watchBonus);
+        cashApplied = MonthlySettlement.recordCash(cashApplied, "관망 보너스", watchBonus);
         var advanced = GameMonthly.advance(cashApplied, expectedMonth, prices);
         if (skipped > 0) {
             // Generate real snapshots, without rolling news, surprise, market event or augment choices.

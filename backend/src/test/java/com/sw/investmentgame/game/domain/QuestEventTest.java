@@ -67,7 +67,7 @@ class QuestEventTest {
             assertThat(selected.activeAugments().getFirst().normalEvent()).isEqualTo(event);
             var settled = GameTurn.advance(selected, 0, 2, FLAT);
             var control = GameTurn.advance(selected.withTurnState(selected.cash(), List.of(), List.of(), selected.eventChain()), 0, 2, FLAT);
-            assertThat(settled.cash() - control.cash()).as(event.id() + " settlement cash").isEqualTo(event.cashDelta());
+            assertThat(settled.cash() - control.cash()).as(event.id() + " settlement cash").isEqualTo(event.cashDelta() + Math.round(event.cashDelta() * 0.005));
             for (int index = 0; index < settled.assets().size(); index++) {
                 var asset = settled.assets().get(index);
                 long controlPrice = control.assets().get(index).price();
@@ -104,7 +104,7 @@ class QuestEventTest {
         assertThatThrownBy(() -> GameTurn.selectAugment(restored, 2, "q01")).isInstanceOf(MonthException.class);
         var settled = GameTurn.advance(restored, seed, 2, FLAT);
         var control = GameTurn.advance(chosen.withTurnState(chosen.cash(), List.of(), List.of(), chosen.eventChain()), seed, 2, FLAT);
-        assertThat(settled.cash() - control.cash()).isEqualTo(500_000);
+        assertThat(settled.cash() - control.cash()).isEqualTo(502_500);
         assertThat(settled.assets().getFirst().price()).isEqualTo(control.assets().getFirst().price() * 112 / 100);
         assertThat(settled.activeAugments()).isEmpty();
         assertThat(settled.pendingAugments()).noneMatch(option -> option.id().equals("q01"));

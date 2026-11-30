@@ -143,7 +143,7 @@ class EventChainTest {
             assertThat(item.priceChanges()).isNotEmpty();
         });
         long surpriseCash = advanced.eventChain().surpriseHistory().stream().mapToLong(EventChainProgress.SurpriseOccurrence::cashDelta).sum();
-        assertThat(advanced.cash()).isEqualTo(start.cash() + 600_000 + surpriseCash);
+        assertThat(advanced.cash()).isEqualTo(start.cash() + 600_000 + surpriseCash + Math.round((start.cash() + surpriseCash) * 0.005));
         assertThat(advanced.eventChain().discoveredNews()).isEqualTo(start.eventChain().discoveredNews());
         assertThat(advanced.eventHistory()).isEmpty();
         assertThat(advanced.histories().values()).allSatisfy(history -> assertThat(history).extracting(GameProgress.PricePoint::month).containsExactly(1, 2, 3));
