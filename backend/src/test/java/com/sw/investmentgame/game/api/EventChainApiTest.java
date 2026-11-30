@@ -47,7 +47,7 @@ class EventChainApiTest {
         doAnswer(call -> ((List<GameProgress.Asset>) call.getArgument(2))
                 .stream().collect(Collectors.toMap(GameProgress.Asset::id, GameProgress.Asset::price)))
                 .when(engine).calculate(anyLong(), anyInt(), anyList());
-        var service = new GameService(factory, persistence, engine, List.of(), new CurrentUser(), mock(UserService.class));
+        var service = new GameService(factory, persistence, engine, List.of(), new CurrentUser(), mock(UserService.class), new com.sw.investmentgame.game.application.QuestService(mock(com.sw.investmentgame.game.persistence.QuestPersistence.class), new com.sw.investmentgame.game.application.QuestConditionFactory()));
         mvc = MockMvcBuilders.standaloneSetup(new GameController(service)).setControllerAdvice(new GameExceptionHandler()).build();
     }
 
@@ -144,7 +144,7 @@ class EventChainApiTest {
         when(persistence.find(id)).thenReturn(Optional.of(entity));
         var source = mock(QuestCompletionSource.class);
         when(source.completedQuestIds(eq(id), any())).thenReturn(java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST));
-        var service = new GameService(new GameFactory(UUID::randomUUID, () -> seed), persistence, engine, List.of(source), new CurrentUser(), mock(UserService.class));
+        var service = new GameService(new GameFactory(UUID::randomUUID, () -> seed), persistence, engine, List.of(source), new CurrentUser(), mock(UserService.class), new com.sw.investmentgame.game.application.QuestService(mock(com.sw.investmentgame.game.persistence.QuestPersistence.class), new com.sw.investmentgame.game.application.QuestConditionFactory()));
         mvc = MockMvcBuilders.standaloneSetup(new GameController(service)).setControllerAdvice(new GameExceptionHandler()).build();
         assertThat(load().path("pendingAugments")).isEmpty();
         verifyNoInteractions(source);

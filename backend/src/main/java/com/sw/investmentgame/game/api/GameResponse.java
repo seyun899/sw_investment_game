@@ -35,7 +35,8 @@ public record GameResponse(
         List<ActiveAugment> activeAugments,
         int newsTriggerCount,
         EventChainResponse eventChain,
-        boolean canTrade, MonthlySettlement.Report pendingSettlement) {
+        boolean canTrade, MonthlySettlement.Report pendingSettlement, List<QuestResponse> quests) {
+    public record QuestResponse(int questId, String name, String description, boolean completed) {}
 
     public static GameResponse from(GameEntity entity) {
         GameProgress state = com.sw.investmentgame.game.domain.GameTurn.prepareChoices(entity.getProgress(), entity.getSeed());
@@ -48,7 +49,8 @@ public record GameResponse(
                 state.histories(), state.trades(), Portfolio.evaluate(state), state.performanceHistory(),
                 state.marketEvent(), state.eventHistory(), state.dantaUsesMonth(), state.dantaSession(), state.pendingAugments(), state.activeAugments(),
                 state.newsTriggerCount(), EventChainResponse.from(state),
-                state.status() == GameStatus.PLAYING && state.pendingAugments().isEmpty() && MonthlySettlement.pending(state) == null && state.dantaSession() == null, MonthlySettlement.pending(state));
+                state.status() == GameStatus.PLAYING && state.pendingAugments().isEmpty() && MonthlySettlement.pending(state) == null && state.dantaSession() == null, MonthlySettlement.pending(state),
+                state.quests().stream().map(q -> new QuestResponse(q.questId(), q.name(), q.description(), q.completed())).toList());
     }
 
     public record Position(int quantity, BigDecimal averagePrice) {

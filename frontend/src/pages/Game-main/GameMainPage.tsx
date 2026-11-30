@@ -173,6 +173,9 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
             <span className="active-augment-chip" key={`${aug.id}-${index}`}>{aug.normalEvent?.questEvent && <span className="quest-augment-label">퀘스트</span>} {aug.title} · 결산 {aug.remainingMonths}회 남음</span>
           ))}
         </div>
+        {Boolean(game.quests?.length) && <section className="game-panel event-status-bar" aria-label="게임 목표">
+          {game.quests?.map(quest => <span key={quest.questId}>{quest.name} <strong>{quest.completed ? '달성' : '미달성'}</strong></span>)}
+        </section>}
         <TurnNotifications key={gameId} game={game} gameId={gameId} onOpenNews={() => dispatch({ type: 'selectNewsView', view: 'feed' })}>
           {pendingAugments.length > 0 && <AugmentChoiceDialog key={game.currentMonth}
             month={game.currentMonth} augments={pendingAugments} busy={pending !== null} blocked={needsRefresh}

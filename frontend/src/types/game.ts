@@ -169,6 +169,7 @@ export interface EventChainState {
 }
 
 export interface GameState {
+  quests?: { questId: number; name: string; description: string; completed: boolean }[]
   status?: 'PLAYING' | 'FINISHED'
   portfolio?: Omit<GameSummary, 'currentMonth' | 'totalMonths' | 'initialCash'> & { holdings: PortfolioHolding[] }
   currentMonth: number

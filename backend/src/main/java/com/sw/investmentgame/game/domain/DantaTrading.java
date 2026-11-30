@@ -81,7 +81,7 @@ public final class DantaTrading {
                     priced.pendingAugments(), priced.activeAugments(), priced.newsTriggerCount(), priced.eventChain(), priced.dantaUsesMonth(), null,
                     MonthlySettlement.recordDanta(priced.settlementBook(), new MonthlySettlement.DantaResult(
                             session.assetId(), assets.stream().filter(asset -> asset.id().equals(session.assetId())).findFirst().orElseThrow().name(),
-                            session.initialCash(), proceeds, Math.subtractExact(proceeds, session.initialCash()))));
+                            session.initialCash(), proceeds, Math.subtractExact(proceeds, session.initialCash()))), priced.quests());
         } catch (ArithmeticException e) {
             throw new TradeException(TradeException.Reason.INVALID_TRADE_AMOUNT, "단타 정산 금액이 너무 큽니다.");
         }
@@ -103,6 +103,6 @@ public final class DantaTrading {
             java.util.Map<String, java.util.List<GameProgress.PricePoint>> histories, int uses, GameProgress.DantaSession session) {
         return new GameProgress(s.schemaVersion(), s.currentMonth(), s.totalMonths(), s.initialCash(), cash,
                 s.status(), assets, s.positions(), histories, s.trades(), s.performanceHistory(), s.marketEvent(),
-                s.eventHistory(), s.pendingAugments(), s.activeAugments(), s.newsTriggerCount(), s.eventChain(), uses, session, s.settlementBook());
+                s.eventHistory(), s.pendingAugments(), s.activeAugments(), s.newsTriggerCount(), s.eventChain(), uses, session, s.settlementBook(), s.quests());
     }
 }

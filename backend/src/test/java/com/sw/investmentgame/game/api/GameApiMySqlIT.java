@@ -77,7 +77,8 @@ class GameApiMySqlIT {
             .withUsername("bootstrap")
             .withPassword("test-password")
             .withCopyFileToContainer(MountableFile.forClasspathResource("db/init.sql"),
-                    "/docker-entrypoint-initdb.d/01-test.sql");
+                    "/docker-entrypoint-initdb.d/01-test.sql")
+            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/03_quests.sql"), "/docker-entrypoint-initdb.d/03-quests.sql");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -101,6 +102,8 @@ class GameApiMySqlIT {
         ENGINE_MODE.set("ok");
         ENGINE_CALLS.set(0);
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.execute("GRANT SELECT ON project_db.vw_quests TO 'testapp'@'%'");
+            statement.execute("GRANT SELECT ON project_db.vw_quest_reward_events TO 'testapp'@'%'");
             statement.executeUpdate("DELETE FROM leaderboard");
             statement.executeUpdate("DELETE FROM games");
             statement.executeUpdate("DELETE FROM users");

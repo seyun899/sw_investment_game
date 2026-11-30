@@ -68,3 +68,5 @@ CREATE OR REPLACE VIEW vw_users AS
 SELECT id, username, password, player_name, created_at FROM users;
 
 GRANT SELECT, INSERT ON project_db.vw_users TO 'testapp'@'%';
+
+CREATE USER 'investment_app'@'%' ACCOUNT LOCK;

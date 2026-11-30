@@ -38,6 +38,6 @@ public final class QuestEventCatalog {
     public static List<MarketEventCatalog.EventDefinition> all() { return EVENTS; }
 
     public static List<MarketEventCatalog.EventDefinition> unlocked(Set<String> completedQuestIds) {
-        return completedQuestIds.contains(PRIMARY_CAPITAL_QUEST) ? EVENTS : List.of();
+        return completedQuestIds.contains(PRIMARY_CAPITAL_QUEST) ? EVENTS : EVENTS.stream().filter(e -> completedQuestIds.contains(e.id())).toList();
     }
 }

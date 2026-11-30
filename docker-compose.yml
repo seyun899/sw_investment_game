@@ -55,6 +55,7 @@ services:
       - ./database/views/01_create_view.sql:/docker-entrypoint-initdb.d/04-views.sql:ro
       - ./database/users/01_create_user.sql:/docker-entrypoint-initdb.d/05-users.sql:ro
       - ./database/migrations/02_member_accounts.sql:/docker-entrypoint-initdb.d/06-member-accounts.sql:ro
+      - ./database/migrations/03_quests.sql:/docker-entrypoint-initdb.d/07-quests.sql:ro
     networks:
       - project-network
     healthcheck:

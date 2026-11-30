@@ -28,6 +28,7 @@ type GameResponse = Pick<
   portfolio: NonNullable<GameState['portfolio']>
   dantaUsesMonth?: number
   dantaSession?: DantaSession | null
+  quests?: GameState['quests']
   pendingAugments?: AugmentOption[]
   activeAugments?: ActiveAugment[]
   eventChain?: GameState['eventChain']
@@ -174,6 +175,7 @@ async function readGameResponse(response: Response, id?: string): Promise<GameSe
     marketEvent: { ...data.marketEvent, eventId: data.marketEvent.eventId ?? undefined },
     discoveredEvents,
     pendingEventId: null,
+    quests: data.quests ?? [],
     feedback: null,
     dantaUsesMonth: Number.isInteger(data.dantaUsesMonth) ? data.dantaUsesMonth : 0,
     dantaSession: data.dantaSession ?? null,

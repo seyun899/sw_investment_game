@@ -35,11 +35,13 @@ public class GameService {
     private final MarketEngine marketEngine;
     private final List<QuestCompletionSource> questCompletionSources;
 
+    private final QuestService quests;
     private final CurrentUser currentUser;
     private final UserService userService;
 
     public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine,
-            List<QuestCompletionSource> questCompletionSources, CurrentUser currentUser, UserService userService) {
+            List<QuestCompletionSource> questCompletionSources, CurrentUser currentUser, UserService userService, QuestService quests) {
+        this.quests = quests;
         this.currentUser = currentUser;
         this.userService = userService;
         this.gameFactory = gameFactory;
@@ -58,7 +60,7 @@ public class GameService {
             throw new GameException(GameException.Reason.ASSET_CATALOG_UNAVAILABLE,
                     "종목 기본 데이터가 준비되지 않았습니다.");
         }
-        GameEntity entity = new GameEntity(game.getId(), currentUser.getUserId(), game.getSeed(), progress);
+        GameEntity entity = new GameEntity(game.getId(), currentUser.getUserId(), game.getSeed(), quests.evaluate(progress));
         persistence.insert(entity);
         return entity;
     }
@@ -68,6 +70,7 @@ public class GameService {
         GameEntity entity = persistence.find(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+        entity.updateProgress(quests.evaluate(entity.getProgress()));
         return entity;
     }
 
@@ -132,6 +135,7 @@ public class GameService {
         GameMonthly.checkCanAdvance(progress, currentMonth);
         requireSettlementConfirmed(progress);
         if (selectedAugmentId == null && progress.pendingAugments().isEmpty()) {
+            progress = quests.evaluate(progress);
             for (var source : questCompletionSources) {
                 var chain = progress.eventChain().withCompletedQuests(source.completedQuestIds(id, progress));
                 progress = progress.withTurnState(progress.cash(), progress.pendingAugments(), progress.activeAugments(), chain);
@@ -142,7 +146,7 @@ public class GameService {
                 ? GameTurn.advance(progress, entity.getSeed(), currentMonth, marketEngine::calculate)
                 : GameTurn.selectAugment(progress, currentMonth, selectedAugmentId);
 
-        entity.updateProgress(selectedAugmentId == null ? MonthlySettlement.closeMonth(advanced) : advanced);
+        entity.updateProgress(quests.evaluate(selectedAugmentId == null ? MonthlySettlement.closeMonth(advanced) : advanced));
         return entity;
     }
 
