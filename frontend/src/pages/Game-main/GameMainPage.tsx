@@ -1,3 +1,4 @@
+import { getAccessToken, clearAccessToken } from '../../services/auth'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import AssetDetail from '../../components/Game-main/AssetDetail'
 import AssetList from '../../components/Game-main/AssetList'
@@ -162,6 +163,10 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
       <div className="game-shell">
         <GameHeader summary={gameSummary} onAdvanceMonth={advanceMonth} busy={pending !== null || needsRefresh || game.status === 'FINISHED' || pendingAugments.length > 0 || dantaOpen} />
         <div className="game-panel event-status-bar">
+          {getAccessToken() && <button className="filter-button" type="button" disabled={pending !== null || dantaOpen} onClick={() => {
+            clearAccessToken()
+            window.location.assign(window.location.pathname)
+          }}>로그아웃</button>}
           <span>발견한 뉴스: <strong>{foundNews}건</strong></span>
           <span>적용 중 일반 이벤트: <strong>{activeAugments.length}개</strong></span>
           {activeAugments.map((aug, index) => (

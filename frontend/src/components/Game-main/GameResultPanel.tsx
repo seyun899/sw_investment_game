@@ -1,3 +1,4 @@
+import { getAccessToken } from '../../services/auth'
 import { useRef, useState, type FormEvent } from 'react'
 import { GameActionError } from '../../services/games'
 import { submitGameResult, type GameResult } from '../../services/gameResult'
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function GameResultPanel({ gameId, totalAssets, returnRate, onShowRanking, onNewGame }: Props) {
+  const member = Boolean(getAccessToken())
   const storageKey = `galaxy-exchange.result.${gameId}`
   const [submitted, setSubmitted] = useState(() => {
     try { return localStorage.getItem(storageKey) === 'submitted' } catch { return false }
@@ -70,11 +72,12 @@ export default function GameResultPanel({ gameId, totalAssets, returnRate, onSho
         <p role="status">{receipt ? `${receipt.nickname}님의 결과를 랭킹에 등록했습니다.` : '이미 랭킹에 등록된 게임입니다.'}</p>
         <button type="button" className="filter-button" onClick={onShowRanking}>랭킹 보기</button>
       </div> : <form onSubmit={submit}>
-        <label htmlFor="result-nickname">랭킹에 표시할 닉네임 (1~50자)</label>
+        {member ? <p>가입한 플레이어 이름으로 랭킹에 등록합니다.</p>
+          : <label htmlFor="result-nickname">랭킹에 표시할 닉네임 (1~50자)</label>}
         <div className="result-input-row">
-          <input id="result-nickname" value={nickname} autoComplete="nickname" disabled={pending !== null}
+          {!member && <input id="result-nickname" value={nickname} autoComplete="nickname" disabled={pending !== null}
             aria-describedby={error ? 'result-error' : undefined}
-            onChange={event => { setNickname(event.target.value); setError('') }} />
+            onChange={event => { setNickname(event.target.value); setError('') }} />}
           <button className="filter-button" type="submit" disabled={pending !== null}>{pending === 'submit' ? '제출 중…' : '랭킹에 등록'}</button>
         </div>
       </form>}

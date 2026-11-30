@@ -1,3 +1,4 @@
+import { getAuthHeaders } from './auth.ts'
 import { readEventChain } from '../utils/eventChain.ts'
 import type {
   ActiveAugment,
@@ -39,6 +40,7 @@ export function isGameId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
 }
 
+export class GameAccessError extends Error {}
 export class MissingGameError extends Error {}
 
 export async function getGameSession(id?: string, signal?: AbortSignal) {
@@ -46,12 +48,15 @@ export async function getGameSession(id?: string, signal?: AbortSignal) {
   const url = id === undefined ? '/api/games' : `/api/games/${id}`
   const response = await fetch(url, {
     method: id === undefined ? 'POST' : 'GET',
-    headers: { Accept: 'application/json' },
+    headers: getAuthHeaders(),
     signal,
     cache: 'no-store',
   })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
+    if (response.status === 401 || response.status === 403) {
+      throw new GameAccessError('이 게임을 시작한 계정으로 로그인해 주세요.')
+    }
     if (response.status === 404 && error?.code === 'GAME_NOT_FOUND') {
       throw new MissingGameError('저장된 게임을 찾을 수 없습니다.')
     }
@@ -112,7 +117,7 @@ async function postGameAction(gameId: string, path: string, body: object) {
   if (!isGameId(gameId)) throw new MissingGameError('게임 주소를 확인해 주세요.')
   const response = await fetch(`/api/games/${gameId}/${path}`, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(true),
     body: JSON.stringify(body),
   })
   if (!response.ok) {

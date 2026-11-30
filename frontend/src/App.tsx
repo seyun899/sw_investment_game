@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import StartPage from './pages/StartPage/StartPage'
 import GameMainPage from './pages/Game-main/GameMainPage'
-import { getGameSession, isGameId, MissingGameError, type GameSession } from './services/games'
+import { getGameSession, isGameId, GameAccessError, MissingGameError, type GameSession } from './services/games'
 
 const storageKey = 'galaxy-exchange.last-game'
 
@@ -53,7 +53,7 @@ function App() {
         window.history.replaceState(null, '', gameUrl(null))
         setError(cause.message)
       } else {
-        setError('게임을 불러오지 못했습니다. 이어하기로 다시 시도해 주세요.')
+        setError(cause instanceof GameAccessError ? cause.message : '게임을 불러오지 못했습니다. 이어하기로 다시 시도해 주세요.')
       }
       setBusy(null)
     })
@@ -64,20 +64,27 @@ function App() {
     const next = await getGameSession()
     window.history.replaceState(null, '', gameUrl(next.gameId))
     rememberGame(next.gameId)
+    setResumeId(next.gameId)
     setSession(next)
   }
 
-  async function startGame() {
+  async function startGame(restoreRequested = false) {
     if (busy || creating.current) return
     creating.current = true
     setBusy('create')
     setError('')
     try {
-      await createGame()
-    } catch {
+      if (restoreRequested && requestedId && requestedId === resumeId) {
+        const restored = await getGameSession(requestedId)
+        rememberGame(restored.gameId)
+        setSession(restored)
+      } else {
+        await createGame()
+      }
+    } catch (cause) {
       creating.current = false
       setBusy(null)
-      setError('게임을 생성하지 못했습니다. 다시 시도해 주세요.')
+      setError(cause instanceof GameAccessError ? cause.message : '게임을 시작하지 못했습니다. 다시 시도해 주세요.')
     }
   }
 
