@@ -33,6 +33,15 @@ def verify_game(index):
     assert all(news["discoveredMonth"] is None for news in state["eventChain"]["news"])
     assert all(chain["occurrence"] is None for chain in state["eventChain"]["chains"])
     state = request(path + "/trades", {"assetId": state["assets"][0]["id"], "side": "buy", "quantity": 1}, "POST")
+    asset = state["assets"][0]
+    starting_cash = state["cash"]
+    state = request(path + "/danta/start", {"assetId": asset["id"], "budget": asset["price"] * 2, "quantity": 1}, "POST")
+    assert state["dantaSession"] and not state["canTrade"]
+    request(path + "/months/next", {"currentMonth": 1}, "POST", 409)
+    state = request(path + "/danta/trades", {"side": "buy", "price": asset["price"]}, "POST")
+    assert state["dantaSession"]["shares"] == 1
+    state = request(path + "/danta/finish", {"price": asset["price"]}, "POST")
+    assert state["dantaSession"] is None and state["cash"] == starting_cash
     discovered, occurred, forced = {}, set(), 0
     while state["status"] == "PLAYING":
         month = state["currentMonth"]
@@ -69,6 +78,8 @@ def verify_game(index):
         report = state["pendingSettlement"]
         assert (report["fromMonth"], report["toMonth"]) == (month, state["currentMonth"])
         assert not state["canTrade"]
+        if month == 1:
+            assert len(report["dantaResults"]) == 1 and report["dantaProfit"] == 0
         state = request(path + "/settlements/" + report["id"] + "/ack", method="POST")
         assert state["pendingSettlement"] is None
         news = state["eventChain"]["news"]

@@ -22,7 +22,10 @@ class MergedProgressTest {
 
     @Test
     void dantaTradingAndSettlementPreserveAugmentsAndUsage() {
-        var original = state();
+        var initial = state();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DantaTrading.start(initial, "1", 500, 1))
+                .isInstanceOfSatisfying(TradeException.class, error -> assertThat(error.getReason()).isEqualTo(TradeException.Reason.AUGMENT_REQUIRED));
+        var original = initial.withTurnState(initial.cash(), List.of(), initial.activeAugments(), initial.eventChain());
         var started = DantaTrading.start(original, "1", 500, 1);
         var traded = DantaTrading.trade(started, "buy", 100);
         var finished = DantaTrading.finish(traded, 120);

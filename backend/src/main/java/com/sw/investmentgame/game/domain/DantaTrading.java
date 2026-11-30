@@ -13,6 +13,8 @@ public final class DantaTrading {
         state = MonthlySettlement.ensure(state);
         if (state.status() != GameStatus.PLAYING || state.currentMonth() >= state.totalMonths())
             throw new TradeException(TradeException.Reason.GAME_FINISHED, "진행 중인 게임에서만 단타를 시작할 수 있습니다.");
+        if (!state.pendingAugments().isEmpty())
+            throw new TradeException(TradeException.Reason.AUGMENT_REQUIRED, "이번 달 일반 이벤트를 먼저 선택해 주세요.");
         if (state.dantaSession() != null) throw new TradeException(TradeException.Reason.INVALID_TRADE, "진행 중인 단타가 있습니다.");
         if (state.dantaUsesMonth() >= 2) throw new TradeException(TradeException.Reason.INVALID_TRADE, "이번 달 단타 기회를 모두 사용했습니다.");
         if (assetId == null || state.assets().stream().noneMatch(a -> a.id().equals(assetId)))

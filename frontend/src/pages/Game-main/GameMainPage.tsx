@@ -216,7 +216,7 @@ export default function GameMainPage({ gameId, initialGame, onNewGame }: Props) 
                 onSelectPeriod={(period) => dispatch({ type: 'selectPeriod', period })}
                 onStartDanta={() => setDantaOpen(true)}
                 dantaUsesMonth={game.dantaUsesMonth ?? 0}
-                dantaDisabled={game.status === 'FINISHED' || pending !== null || needsRefresh || (game.dantaUsesMonth ?? 0) >= 2}
+                dantaDisabled={game.status === 'FINISHED' || pendingAugments.length > 0 || pending !== null || needsRefresh || (game.dantaUsesMonth ?? 0) >= 2}
               /> : <section className="asset-detail game-panel chart-placeholder">종목을 선택해 상세 정보를 확인하세요.</section>}
               <TradePanel
                 asset={selectedAsset}
