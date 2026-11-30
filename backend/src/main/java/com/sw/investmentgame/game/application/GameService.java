@@ -3,6 +3,8 @@ package com.sw.investmentgame.game.application;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import com.sw.investmentgame.game.domain.MonthlySettlement;
+import com.sw.investmentgame.game.domain.DantaTrading;
 
 import com.sw.investmentgame.game.domain.Game;
 import com.sw.investmentgame.game.domain.GameFactory;
@@ -72,7 +74,45 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+        requireSettlementConfirmed(entity.getProgress());
         entity.updateProgress(GameTrading.execute(entity.getProgress(), assetId, side, quantity));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity startDanta(UUID id, String assetId, long budget, int quantity) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        requireSettlementConfirmed(entity.getProgress());
+        entity.updateProgress(DantaTrading.start(entity.getProgress(), assetId, budget, quantity));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity tradeDanta(UUID id, String side, long price) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.trade(entity.getProgress(), side, price));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity finishDanta(UUID id, long lastPrice) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.finish(entity.getProgress(), lastPrice));
+        return entity;
+    }
+
+    @Transactional
+    public GameEntity cancelDanta(UUID id) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        entity.updateProgress(DantaTrading.cancel(entity.getProgress()));
         return entity;
     }
 
@@ -86,8 +126,9 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
-        GameProgress progress = GameTurn.prepareChoices(entity.getProgress(), entity.getSeed());
+        GameProgress progress = MonthlySettlement.ensure(GameTurn.prepareChoices(entity.getProgress(), entity.getSeed()));
         GameMonthly.checkCanAdvance(progress, currentMonth);
+        requireSettlementConfirmed(progress);
         if (selectedAugmentId == null && progress.pendingAugments().isEmpty()) {
             for (var source : questCompletionSources) {
                 var chain = progress.eventChain().withCompletedQuests(source.completedQuestIds(id, progress));
@@ -99,7 +140,7 @@ public class GameService {
                 ? GameTurn.advance(progress, entity.getSeed(), currentMonth, marketEngine::calculate)
                 : GameTurn.selectAugment(progress, currentMonth, selectedAugmentId);
 
-        entity.updateProgress(advanced);
+        entity.updateProgress(selectedAugmentId == null ? MonthlySettlement.closeMonth(advanced) : advanced);
         return entity;
     }
 
@@ -108,6 +149,7 @@ public class GameService {
         GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
+        requireSettlementConfirmed(entity.getProgress());
         entity.updateProgress(GameTurn.selectAugment(GameTurn.prepareChoices(entity.getProgress(), entity.getSeed()), currentMonth, selectedAugmentId));
         return entity;
     }
@@ -118,6 +160,7 @@ public class GameService {
                 new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
         validateState(entity);
         GameProgress state = entity.getProgress();
+        requireSettlementConfirmed(entity.getProgress());
         if (state.status() != GameStatus.FINISHED || state.currentMonth() != GameProgress.TOTAL_MONTHS) {
             throw new GameException(GameException.Reason.GAME_NOT_FINISHED, "12월에 종료된 게임만 결과를 제출할 수 있습니다.");
         }
@@ -138,6 +181,25 @@ public class GameService {
     @Transactional(readOnly = true)
     public List<LeaderboardEntry> getLeaderboard() {
         return persistence.findLeaderboard();
+    }
+
+    @Transactional
+    public GameEntity acknowledgeSettlement(UUID id, String reportId) {
+        GameEntity entity = persistence.findForUpdate(id).orElseThrow(() ->
+                new GameException(GameException.Reason.GAME_NOT_FOUND, "게임을 찾을 수 없습니다."));
+        validateState(entity);
+        try {
+            entity.updateProgress(MonthlySettlement.acknowledge(entity.getProgress(), reportId));
+        } catch (IllegalArgumentException exception) {
+            throw new GameException(GameException.Reason.SETTLEMENT_NOT_FOUND, exception.getMessage());
+        }
+        return entity;
+    }
+
+    private void requireSettlementConfirmed(GameProgress progress) {
+        if (MonthlySettlement.pending(progress) != null) {
+            throw new GameException(GameException.Reason.SETTLEMENT_PENDING, "월간 정산을 먼저 확인해 주세요.");
+        }
     }
 
     private void validateState(GameEntity entity) {

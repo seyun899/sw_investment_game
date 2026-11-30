@@ -66,6 +66,11 @@ def verify_game(index):
         forced += skip
         request(path + "/months/next", {"currentMonth": month}, "POST", 409)
         assert request(path) == state
+        report = state["pendingSettlement"]
+        assert (report["fromMonth"], report["toMonth"]) == (month, state["currentMonth"])
+        assert not state["canTrade"]
+        state = request(path + "/settlements/" + report["id"] + "/ack", method="POST")
+        assert state["pendingSettlement"] is None
         news = state["eventChain"]["news"]
         current_news = {item["id"]: item["discoveredMonth"] for item in news if item["discoveredMonth"] is not None}
         assert all(current_news[item] == first_month for item, first_month in discovered.items())

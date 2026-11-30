@@ -161,6 +161,12 @@
 .detail-metrics dt { color: var(--muted); font-size: 10px; }
 .detail-metrics dd { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .detail-metrics dd > span { font-weight: 400; }
+.asset-danta-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; border: 2px solid #287f94; padding: 9px 11px; background: #102b4c; }
+.asset-danta-entry > div { display: flex; align-items: baseline; gap: 10px; }
+.asset-danta-entry strong { color: var(--cyan); font-size: 12px; }
+.asset-danta-entry span { color: var(--muted); font-size: 10px; }
+.asset-danta-entry button { min-height: 34px; border: 2px solid #72e4e8; padding: 4px 12px; background: #176478; color: #efffff; font-size: 11px; font-weight: 700; }
+.asset-danta-entry button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 거래 수량 및 금액 미리보기 */
 .trade-panel { flex: 1; padding: 13px 16px 12px; }
@@ -218,6 +224,13 @@
 .portfolio-table tbody th { border-left: 2px solid var(--border-muted); }
 .portfolio-table tbody td:last-child { border-right: 2px solid var(--border-muted); }
 .portfolio-asset-name { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.portfolio-asset-button { min-height: 30px; width: 100%; border: 0; padding: 2px 0; background: transparent; color: var(--text); font-weight: 700; text-align: left; }
+.portfolio-asset-button:hover, .portfolio-asset-button[aria-pressed='true'] { color: var(--cyan); }
+.portfolio-asset-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.portfolio-asset-link-hint { color: var(--cyan); font-size: 12px; }
+.portfolio-legend-button { border: 0; padding: 0; background: transparent; color: inherit; font-size: inherit; text-align: left; }
+.portfolio-legend-button:hover { color: var(--cyan); text-decoration: underline; text-underline-offset: 3px; }
+#asset-detail-heading { scroll-margin-top: 20px; }
 .portfolio-table .price-change { font-size: 13px; font-weight: 400; }
 .trade-history-table th:first-child { width: 12%; }
 .trade-history-table th:nth-child(2) { text-align: left; }

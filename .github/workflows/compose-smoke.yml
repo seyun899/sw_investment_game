@@ -66,8 +66,12 @@ jobs:
           test "$code" = 201
           jq -e '.currentMonth == 1 and .cash == 10000000 and .status == "PLAYING" and (.assets | length) == 48' "$game"
           id=$(jq -er '.gameId' "$game")
-          curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" | jq -e '.currentMonth == 2'
-          curl -fsS "$api/games/$id" | jq -e --arg id "$id" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48'
+          settlement="$RUNNER_TEMP/settlement.json"
+          curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" > "$settlement"
+          jq -e '.currentMonth == 2 and (.pendingAugments | length) == 3 and .pendingSettlement.fromMonth == 1 and .pendingSettlement.toMonth == 2' "$settlement"
+          report=$(jq -er '.pendingSettlement.id' "$settlement")
+          curl -fsS "$api/games/$id" | jq -e --arg id "$id" --arg report "$report" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48 and .pendingSettlement.id == $report'
+          curl -fsS -X POST "$api/games/$id/settlements/$report/ack" | jq -e '.pendingSettlement == null and .currentMonth == 2'
 
       - name: Verify news chains and full game lifecycle
         run: |

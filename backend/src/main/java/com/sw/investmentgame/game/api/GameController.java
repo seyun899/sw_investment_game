@@ -58,4 +58,29 @@ public class GameController {
     public GameResponse advanceMonth(@PathVariable UUID gameId, @RequestBody AdvanceMonthRequest request) {
         return GameResponse.from(gameService.advanceMonth(gameId, request.validatedMonth(), request.selectedAugmentId()));
     }
+
+    @PostMapping("/{gameId}/danta/start")
+    public GameResponse startDanta(@PathVariable UUID gameId, @RequestBody DantaStartRequest request) {
+        return GameResponse.from(gameService.startDanta(gameId, request.assetId(), request.validatedBudget(), request.validatedQuantity()));
+    }
+
+    @PostMapping("/{gameId}/danta/trades")
+    public GameResponse tradeDanta(@PathVariable UUID gameId, @RequestBody DantaTradeRequest request) {
+        return GameResponse.from(gameService.tradeDanta(gameId, request.side(), request.validatedPrice()));
+    }
+
+    @PostMapping("/{gameId}/danta/finish")
+    public GameResponse finishDanta(@PathVariable UUID gameId, @RequestBody DantaTradeRequest request) {
+        return GameResponse.from(gameService.finishDanta(gameId, request.validatedPrice()));
+    }
+
+    @PostMapping("/{gameId}/danta/cancel")
+    public GameResponse cancelDanta(@PathVariable UUID gameId) {
+        return GameResponse.from(gameService.cancelDanta(gameId));
+    }
+
+    @PostMapping("/{gameId}/settlements/{reportId}/ack")
+    public GameResponse acknowledgeSettlement(@PathVariable UUID gameId, @PathVariable String reportId) {
+        return GameResponse.from(gameService.acknowledgeSettlement(gameId, reportId));
+    }
 }

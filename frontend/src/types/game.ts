@@ -183,11 +183,50 @@ export interface GameState {
   pendingEventId: NewsEventId | null
   discoveredEvents: Partial<Record<NewsEventId, number>>
   feedback: TradeFeedback | null
+  dantaUsesMonth?: number
+  dantaSession?: DantaSession | null
   pendingAugments: AugmentOption[]
   activeAugments: ActiveAugment[]
   newsTriggerCount: number
   eventChain: EventChainState
   canTrade?: boolean
+  pendingSettlement?: MonthlySettlementReport | null
+}
+
+export interface MonthlySettlementReport {
+  id: string
+  fromMonth: number
+  toMonth: number
+  partial: boolean
+  previousCash: number
+  cash: number
+  previousHoldingsValue: number
+  holdingsValue: number
+  previousTotalAssets: number
+  totalAssets: number
+  totalChange: number
+  changeRate: number
+  stockProfit: number
+  realizedProfit: number
+  unrealizedChange: number
+  dantaProfit: number
+  cashChange: number
+  positions: {
+    assetId: string; name: string; category: string
+    previousQuantity: number; quantity: number
+    previousPrice: number; price: number
+    previousValue: number; value: number; valueChange: number
+  }[]
+  dantaResults: { assetId: string; name: string; initialCash: number; returnedCash: number; profit: number }[]
+  cashEntries: { title: string; amount: number }[]
+}
+
+export interface DantaSession {
+  assetId: string
+  initialCash: number
+  cash: number
+  unitQuantity: number
+  shares: number
 }
 
 export interface MarketUpdate {

@@ -53,6 +53,11 @@ class EventChainApiTest {
         return mapper.readTree(mvc.perform(get("/api/games/" + id)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
 
+    private void acknowledgeSettlement() throws Exception {
+        String report = load().path("pendingSettlement").path("id").asText();
+        mvc.perform(post("/api/games/" + id + "/settlements/" + report + "/ack")).andExpect(status().isOk());
+    }
+
     @Test
     void endTurnSelectionReadTradeAndStaleRetryRespectBoundaries() throws Exception {
         var initial = load();
@@ -69,6 +74,7 @@ class EventChainApiTest {
         mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MONTH_MISMATCH"));
         assertThat(load()).isEqualTo(next);
+        acknowledgeSettlement();
         mvc.perform(post("/api/games/" + id + "/trades").contentType(MediaType.APPLICATION_JSON).content("{\"assetId\":\"1\",\"side\":\"buy\",\"quantity\":1}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUGMENT_REQUIRED"));
         String choice = next.path("pendingAugments").get(0).path("id").asText();
@@ -156,6 +162,7 @@ class EventChainApiTest {
         mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
                 .andExpect(status().isConflict());
         assertThat(entity.getProgress()).isSameAs(offered);
+        acknowledgeSettlement();
         mvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentMonth\":2,\"selectedAugmentId\":\"q01\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.activeAugments[0].normalEvent.questEvent").value(true))

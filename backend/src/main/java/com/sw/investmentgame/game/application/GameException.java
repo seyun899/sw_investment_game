@@ -9,7 +9,9 @@ public class GameException extends RuntimeException {
         INVALID_NICKNAME,
         GAME_NOT_FINISHED,
         RESULT_ALREADY_SUBMITTED,
-        RESULT_OUT_OF_RANGE
+        RESULT_OUT_OF_RANGE,
+        SETTLEMENT_PENDING,
+        SETTLEMENT_NOT_FOUND
     }
 
     private final Reason reason;

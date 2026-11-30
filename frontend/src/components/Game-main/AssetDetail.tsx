@@ -11,6 +11,9 @@ interface AssetDetailProps {
   history: PricePoint[]
   period: ChartPeriod
   onSelectPeriod: (period: ChartPeriod) => void
+  onStartDanta: () => void
+  dantaUsesMonth: number
+  dantaDisabled?: boolean
 }
 
 const chartPeriods: Array<{ value: ChartPeriod; label: string }> = [
@@ -19,7 +22,7 @@ const chartPeriods: Array<{ value: ChartPeriod; label: string }> = [
   { value: 'all', label: '전체' },
 ]
 
-export default function AssetDetail({ asset, detail, holding, history, period, onSelectPeriod }: AssetDetailProps) {
+export default function AssetDetail({ asset, detail, holding, history, period, onSelectPeriod, onStartDanta, dantaUsesMonth, dantaDisabled = false }: AssetDetailProps) {
   const high = history.length > 0 ? Math.max(...history.map((point) => point.price)) : null
   const low = history.length > 0 ? Math.min(...history.map((point) => point.price)) : null
   const profit = holding?.profit ?? 0
@@ -29,7 +32,7 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
       <div className="asset-detail-heading">
         <div>
           <div className="asset-detail-name">
-            <h2 id="asset-detail-heading">{asset.name}</h2>
+            <h2 id="asset-detail-heading" tabIndex={-1}>{asset.name}</h2>
             <span className="category-badge" data-category={asset.category}>{asset.category}</span>
           </div>
           {detail && <p>{detail.description}</p>}
@@ -63,6 +66,10 @@ export default function AssetDetail({ asset, detail, holding, history, period, o
         <div><dt>보유 수량</dt><dd>{formatNumber(holding?.quantity ?? 0)}<span>주</span></dd></div>
         <div><dt>평가손익</dt><dd className={profit >= 0 ? 'up' : 'down'}>{formatSignedWon(profit)}</dd></div>
       </dl>
+      <div className="asset-danta-entry">
+        <div><strong>종목 단타</strong><span>이번 달 남은 기회 {Math.max(0, 2 - dantaUsesMonth)}회</span></div>
+        <button type="button" onClick={onStartDanta} disabled={dantaDisabled || dantaUsesMonth >= 2}>이 종목으로 단타</button>
+      </div>
     </section>
   )
 }

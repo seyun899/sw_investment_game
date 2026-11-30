@@ -12,9 +12,11 @@ interface PortfolioPanelProps {
   trades: GameTrade[]
   activeTab: PortfolioTab
   onSelectTab: (tab: PortfolioTab) => void
+  selectedAssetId?: string | null
+  onSelectAsset: (assetId: string) => void
 }
 
-export default function PortfolioPanel({ holdings, assets, summary, trades, activeTab, onSelectTab }: PortfolioPanelProps) {
+export default function PortfolioPanel({ holdings, assets, summary, trades, activeTab, onSelectTab, selectedAssetId, onSelectAsset }: PortfolioPanelProps) {
   return (
     <section className="portfolio-panel game-panel" aria-labelledby="portfolio-heading">
       <div className="portfolio-heading">
@@ -35,7 +37,7 @@ export default function PortfolioPanel({ holdings, assets, summary, trades, acti
           <thead><tr><th scope="col">종목</th><th scope="col">수량</th><th scope="col">평균 매입가</th><th scope="col">현재가</th><th scope="col">평가 금액</th><th scope="col">평가손익</th><th scope="col">수익률</th></tr></thead>
           <tbody>{holdings.map((holding) => {
             const asset = assets.find((item) => item.id === holding.assetId)
-            return asset ? <tr key={holding.assetId}><th scope="row"><span className="portfolio-asset-name"><span className="category-square" data-category={asset.category} aria-hidden="true" />{asset.name}</span></th><td>{formatNumber(holding.quantity)}주</td><td>{formatWon(holding.averagePrice)}</td><td>{formatWon(asset.price)}</td><td>{formatWon(holding.valuation)}</td><td className={holding.profit >= 0 ? 'up' : 'down'}>{formatSignedWon(holding.profit)}</td><td><PriceChange rate={holding.returnRate} digits={2} /></td></tr> : null
+            return asset ? <tr key={holding.assetId}><th scope="row"><button type="button" className="portfolio-asset-name portfolio-asset-button" aria-label={`${asset.name} 상세 보기`} aria-pressed={selectedAssetId === asset.id} onClick={() => onSelectAsset(asset.id)}><span className="category-square" data-category={asset.category} aria-hidden="true" />{asset.name}<span className="portfolio-asset-link-hint" aria-hidden="true">↗</span></button></th><td>{formatNumber(holding.quantity)}주</td><td>{formatWon(holding.averagePrice)}</td><td>{formatWon(asset.price)}</td><td>{formatWon(holding.valuation)}</td><td className={holding.profit >= 0 ? 'up' : 'down'}>{formatSignedWon(holding.profit)}</td><td><PriceChange rate={holding.returnRate} digits={2} /></td></tr> : null
           })}</tbody>
         </table>
       </div>
@@ -50,7 +52,7 @@ export default function PortfolioPanel({ holdings, assets, summary, trades, acti
             <li><span className="legend-square allocation-cash" />현금 {formatPercent(summary.cashAllocation)}</li>
             {holdings.map((holding) => {
               const asset = assets.find((item) => item.id === holding.assetId)
-              return <li key={holding.assetId}><span className="legend-square allocation-asset" data-category={asset?.category} />{asset?.name} {formatPercent(holding.allocation)}</li>
+              return <li key={holding.assetId}><span className="legend-square allocation-asset" data-category={asset?.category} />{asset && <button type="button" className="portfolio-legend-button" aria-label={`${asset.name} 상세 보기`} onClick={() => onSelectAsset(asset.id)}>{asset.name}</button>} {formatPercent(holding.allocation)}</li>
             })}
           </ul>
         </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { advanceGameMonth, GameActionError, getGameSession, MissingGameError, submitTrade } from '../src/services/games.ts'
+import { acknowledgeSettlement, advanceGameMonth, GameActionError, getGameSession, MissingGameError, submitTrade } from '../src/services/games.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { getGameSummary, getPortfolioHoldings } from '../src/utils/gameCalculations.ts'
 
@@ -104,4 +104,18 @@ test('월 불일치와 엔진 오류는 원인을 전달하고 잘못된 월 응
   fetch.mock.mockImplementation(async () => Response.json(snapshot))
   await assert.rejects(advanceGameMonth(id, 1), /진행된 월/)
   assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('서버 정산 기록이 있는 월 건너뛰기를 수용하고 정산 확인 결과를 반영한다', async context => {
+  const report = { id: 'report-1', fromMonth: 1, toMonth: 3, totalChange: 230 }
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ ...snapshot, pendingSettlement: report }))
+  const advanced = await advanceGameMonth(id, 1)
+  assert.deepEqual(advanced.game.pendingSettlement, report)
+  fetch.mock.mockImplementation(async () => Response.json({ ...snapshot, pendingSettlement: null }))
+  const confirmed = await acknowledgeSettlement(id, report.id)
+  assert.equal(confirmed.game.pendingSettlement, null)
+  const [url, options] = fetch.mock.calls[1].arguments as unknown as [string, RequestInit]
+  assert.equal(url, `/api/games/${id}/settlements/report-1/ack`)
+  assert.equal(options.method, 'POST')
+  assert.equal(fetch.mock.callCount(), 2)
 })

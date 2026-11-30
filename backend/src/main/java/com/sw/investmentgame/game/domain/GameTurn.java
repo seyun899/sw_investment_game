@@ -46,6 +46,7 @@ public final class GameTurn {
         if (!state.pendingAugments().isEmpty()) {
             throw new MonthException(MonthException.Reason.AUGMENT_REQUIRED, "이번 달 일반 이벤트를 먼저 선택해 주세요.");
         }
+        state = MonthlySettlement.ensure(state);
         int targetMonth = expectedMonth + 1;
         var basePrices = engine.calculate(seed, targetMonth, state.assets());
         var prices = basePrices;
@@ -89,6 +90,7 @@ public final class GameTurn {
         var chain = new EventChainProgress(discovered, specialHistory, surprises,
                 new EventChainProgress.Transition(expectedMonth, targetMonth + skipped, skipped), state.eventChain().completedQuestIds());
         var cashApplied = state.withTurnState(cash, List.of(), active, chain);
+        cashApplied = MonthlySettlement.recordCash(cashApplied, "월간 이벤트", cash - state.cash());
         var advanced = GameMonthly.advance(cashApplied, expectedMonth, prices);
         if (skipped > 0) {
             // Generate real snapshots, without rolling news, surprise, market event or augment choices.
