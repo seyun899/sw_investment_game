@@ -226,9 +226,9 @@ class GameApiMySqlIT {
         long seed = java.util.stream.LongStream.range(0, 1000).filter(value -> MarketEventCatalog.choices(value, 2, java.util.List.of(),
                 java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST)).stream().anyMatch(option -> option.id().equals("q01"))).findFirst().orElseThrow();
         try (var connection = rootConnection(); var statement = connection.prepareStatement(
-                "UPDATE games SET seed = ?, progress_data = JSON_SET(progress_data, '$.eventChain.completedQuestIds', JSON_ARRAY(?)) WHERE id = ?")) {
+                "UPDATE games SET seed = ?, progress_data = JSON_SET(progress_data, '$.cash', ?) WHERE id = ?")) {
             statement.setLong(1, seed);
-            statement.setString(2, QuestEventCatalog.PRIMARY_CAPITAL_QUEST);
+            statement.setLong(2, 20_000_000L);
             statement.setBytes(3, uuidBytes(UUID.fromString(id)));
             assertThat(statement.executeUpdate()).isEqualTo(1);
         }
@@ -247,7 +247,7 @@ class GameApiMySqlIT {
         assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(selected);
         var awarded = objectMapper.readTree(mockMvc.perform(monthRequest(id, "2")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeAugments.length()").value(0)).andReturn().getResponse().getContentAsString());
-        long expectedCash = 10_500_000;
+        long expectedCash = 20_500_000;
         for (var turn : java.util.List.of(offered, awarded)) {
             for (var entry : turn.path("pendingSettlement").path("cashEntries")) {
                 if (entry.path("title").asText().equals("관망 보너스")) expectedCash += entry.path("amount").asLong();
