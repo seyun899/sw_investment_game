@@ -60,14 +60,18 @@ def verify_game(index):
             assert selected["eventHistory"][-1]["eventId"] == choice["id"]
             assert selected["eventHistory"][-1]["month"] == month
             assert selected["marketEvent"]["eventId"] == choice["id"]
-            assert selected["activeAugments"][-1]["normalEvent"] == choice["normalEvent"]
+            if choice["durationMonths"]:
+                assert selected["activeAugments"][-1]["normalEvent"] == choice["normalEvent"]
             request(path + "/augments/select", body, "POST", 400)
             assert request(path) == selected
             state = selected
         selected_history = state["eventHistory"]
+        active_before = state["activeAugments"]
         state = request(path + "/months/next", {"currentMonth": month}, "POST")
         assert state["eventHistory"] == selected_history, "A separate automatic market event was recorded"
-        assert not state["activeAugments"], "The one-settlement normal event was not consumed"
+        elapsed = state["currentMonth"] - month
+        assert [(a["id"], a["remainingMonths"]) for a in state["activeAugments"]] == [
+            (a["id"], a["remainingMonths"] - elapsed) for a in active_before if a["remainingMonths"] > elapsed]
         transition = state["eventChain"]["lastTransition"]
         skip = transition["extraMonthsSkipped"]
         assert skip in (0, 1) and transition["fromMonth"] == month

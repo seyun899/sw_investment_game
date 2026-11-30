@@ -30,7 +30,7 @@ export default function EventsPanel({ game }: { game: GameState }) {
         onClick={() => setView('surprise')}><PixelIcon name="meteor" />돌발 이벤트 <span>{surprises.length}</span></button>
     </div>
     {view === 'market' ? <div aria-label="일반 이벤트 도감">
-      <div className="archive-guide"><span className="status-dot" /><p>2월부터 턴 시작에 제시된 <strong>일반 이벤트 3개 중 하나를 선택</strong>합니다. 퀘스트를 완료하면 퀘스트 표시가 붙은 카드도 같은 선택지에 등장합니다. 선택한 카드의 효과는 그 턴 결산에 한 번 적용됩니다.</p></div>
+      <div className="archive-guide"><span className="status-dot" /><p>2월부터 턴 시작에 제시된 <strong>일반 이벤트 3개 중 하나를 선택</strong>합니다. 퀘스트를 완료하면 퀘스트 표시가 붙은 카드도 같은 선택지에 등장합니다. 카드에 표시된 지급 시점과 적용 기간을 확인하세요.</p></div>
       <div className="news-toolbar"><div className="grade-filters" role="group" aria-label="이벤트 등급">
         {(['all', 1, 2, 3] as const).map((value) => <button type="button" className={`filter-button ${grade === value ? 'is-active' : ''}`}
           aria-pressed={grade === value} key={value} onClick={() => setGrade(value)}>{value === 'all' ? '전체' : `${value}등급`} <span>{newsEvents.filter((event) => value === 'all' || event.grade === value).length}</span></button>)}

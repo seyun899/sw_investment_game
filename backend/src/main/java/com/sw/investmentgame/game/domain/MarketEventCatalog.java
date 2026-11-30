@@ -103,11 +103,14 @@ public final class MarketEventCatalog {
                     List.of(new Effect("방산", "0.05"), new Effect("기술", "0.05"), new Effect("에너지", "0.05")))
     );
 
+    private static final List<EventDefinition> ALL = java.util.stream.Stream.concat(EVENTS.stream(),
+            ExpandedEventCatalog.EVENTS.stream()).toList();
+
     private MarketEventCatalog() {
     }
 
     public static List<EventDefinition> all() {
-        return EVENTS;
+        return ALL;
     }
 
     public static List<AugmentOption> choices(long seed, int month, List<GameProgress.OccurredEvent> history) {
@@ -122,7 +125,17 @@ public final class MarketEventCatalog {
         var candidates = new java.util.ArrayList<>(pool.stream().filter(event -> !selected.contains(event.id())).toList());
         if (candidates.size() < 3) candidates = new java.util.ArrayList<>(EVENTS);
         java.util.Collections.shuffle(candidates, new java.util.Random(hashSeedAndMonth(seed, month)));
-        return candidates.subList(0, 3).stream().map(AugmentOption::fromNormalEvent).toList();
+        var offered = new java.util.ArrayList<>(candidates.subList(0, 3));
+        var expansion = ExpandedEventCatalog.EVENTS.stream().filter(e -> !selected.contains(e.id())).toList();
+        // Keep earned quest draws and reserve one ordinary slot for the expansion.
+        var random = new SplittableRandom(hashSeedAndMonth(seed, month));
+        for (int i = offered.size() - 1; i >= 0 && !expansion.isEmpty(); i--) {
+            if (!offered.get(i).questEvent()) {
+                offered.set(i, expansion.get(random.nextInt(expansion.size())));
+                break;
+            }
+        }
+        return offered.stream().map(AugmentOption::fromNormalEvent).toList();
     }
 
     public static EventDefinition pickEvent(long seed, int month, List<GameProgress.OccurredEvent> history) {

@@ -31,7 +31,7 @@ public record AugmentOption(
 
     public static AugmentOption fromNormalEvent(MarketEventCatalog.EventDefinition event) {
         return new AugmentOption(event.id(), event.title(), event.description(), EffectType.NORMAL_EVENT,
-                null, BigDecimal.ZERO, 1, event);
+                null, BigDecimal.ZERO, ExpandedEventCatalog.duration(event.id()), event);
     }
 
     public ActiveAugment toActive() {

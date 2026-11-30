@@ -52,13 +52,13 @@ public class QuestBalanceSimulation {
                             var event = option.normalEvent();
                             return AugmentOption.fromNormalEvent(new MarketEventCatalog.EventDefinition(event.id(), event.grade(), event.title(), event.description(),
                                     event.effects().stream().map(effect -> new MarketEventCatalog.Effect(effect.category(),
-                                            effect.rate().divide(new BigDecimal(effect.rate().signum() > 0 ? "2.5" : "1.5")))).toList()));
+                                            effect.rate().divide(new BigDecimal(effect.rate().signum() > 0 ? "2.5" : "1.5"), java.math.MathContext.DECIMAL128))).toList(), event.questEvent(), event.cashDelta()));
                         }).toList();
                         state = state.withTurnState(state.cash(), choices, state.activeAugments(), state.eventChain());
                     }
                     var chosen = state.pendingAugments().stream().max(Comparator.comparing(option -> score(snapshot, option.normalEvent(), strategy))).orElseThrow();
                     state = GameTurn.selectAugment(state, state.currentMonth(), chosen.id());
-                    if (strategy == Strategy.ROTATE) {
+                    if (strategy == Strategy.ROTATE && !chosen.normalEvent().effects().isEmpty()) {
                         String category = chosen.normalEvent().effects().stream().max(Comparator.comparing(MarketEventCatalog.Effect::rate)).orElseThrow().category();
                         if (MarketEventCatalog.findCategoryRate(chosen.normalEvent(), category).signum() > 0) {
                             for (var entry : List.copyOf(state.positions().entrySet())) state = GameTrading.execute(state, entry.getKey(), "sell", entry.getValue().quantity());
@@ -97,7 +97,7 @@ public class QuestBalanceSimulation {
     }
 
     static BigDecimal score(GameProgress state, MarketEventCatalog.EventDefinition event, Strategy strategy) {
-        if (strategy == Strategy.ROTATE) return event.effects().stream().map(MarketEventCatalog.Effect::rate).max(BigDecimal::compareTo).orElseThrow();
+        if (strategy == Strategy.ROTATE) return event.effects().stream().map(MarketEventCatalog.Effect::rate).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
         return state.assets().stream().map(asset -> BigDecimal.valueOf(asset.price())
                 .multiply(BigDecimal.valueOf(state.positions().getOrDefault(asset.id(), new GameProgress.Position(0, BigDecimal.ZERO)).quantity()))
                 .multiply(MarketEventCatalog.findCategoryRate(event, asset.category()))).reduce(BigDecimal.ZERO, BigDecimal::add);

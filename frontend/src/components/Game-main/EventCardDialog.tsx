@@ -24,7 +24,7 @@ export default function EventCardDialog({ dialogRef, event }: Props) {
           {card?.questEvent && <span className="quest-augment-label">퀘스트</span>}
           <span className="augment-grade">{card ? `${card.grade}등급 이벤트` : '은하 거래소에 오신 것을 환영합니다'}</span>
           <h3>{event.title}</h3>
-          {card && <div className="augment-event-art"><img src={card.image} alt={`${card.title} 일러스트`} width="1024" height="1536" /></div>}
+          {card?.image && <div className="augment-event-art"><img src={card.image} alt={`${card.title} 일러스트`} width="1024" height="1536" /></div>}
           <p className="augment-description">{event.description}</p>
           {card ? <div className="augment-effects"><h4>영향 카테고리</h4><ul>
             {card.effects.map((effect) => <li key={effect.category} data-category={effect.category}>

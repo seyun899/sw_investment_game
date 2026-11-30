@@ -79,4 +79,26 @@ class NormalEventTest {
         assertThat(prepared.histories()).isEqualTo(saved.histories());
         assertThat(prepared.eventHistory()).isEqualTo(saved.eventHistory());
     }
+    @Test
+    void expandedCardsApplyTheirPublishedDurationAndPayImmediateCashOnce() {
+        long seed = quietSeed();
+        var initial = EventChainTest.initial(seed);
+        var waiting = GameTurn.advance(initial, seed, 1, FLAT);
+        for (String id : List.of("aug-bonus-cash-large", "aug-market-tailwind-long")) {
+            var event = MarketEventCatalog.all().stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow();
+            var card = AugmentOption.fromNormalEvent(event);
+            var offered = waiting.withTurnState(waiting.cash(), List.of(card), List.of(), waiting.eventChain());
+            var selected = GameTurn.selectAugment(offered, 2, id);
+            assertThat(selected.eventHistory().getLast().eventId()).isEqualTo(id);
+            if (id.equals("aug-bonus-cash-large")) {
+                assertThat(selected.cash()).isEqualTo(waiting.cash() + 1_000_000);
+                assertThat(selected.activeAugments()).isEmpty();
+            } else {
+                assertThat(selected.activeAugments().getFirst().remainingMonths()).isEqualTo(3);
+                var advanced = GameTurn.advance(selected, seed, 2, FLAT);
+                assertThat(advanced.assets().getFirst().price()).isGreaterThan(selected.assets().getFirst().price());
+                assertThat(advanced.activeAugments().getFirst().remainingMonths()).isEqualTo(2);
+            }
+        }
+    }
 }

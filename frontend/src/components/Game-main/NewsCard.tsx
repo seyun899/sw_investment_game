@@ -14,7 +14,7 @@ export default function NewsCard({ event, number, discoveredMonth, onPreview }: 
     <article className={`news-card ${unlocked ? 'is-unlocked' : 'is-locked'}`} data-grade={event.grade}>
       {unlocked ? (
         <button className="news-card-art" type="button" aria-label={`${event.title} 카드 크게 보기`} onClick={() => onPreview(event)}>
-          <img src={event.image} alt={`${event.grade}등급 ${event.title} 이벤트 카드`} width="1024" height="1536" loading="lazy" />
+          {event.image ? <img src={event.image} alt={`${event.grade}등급 ${event.title} 이벤트 카드`} width="1024" height="1536" loading="lazy" /> : <strong>{event.title}</strong>}
           <span className="card-preview-label">카드 크게 보기 ↗</span>
         </button>
       ) : (

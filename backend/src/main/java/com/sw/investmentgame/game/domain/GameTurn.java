@@ -33,11 +33,14 @@ public final class GameTurn {
         var active = new ArrayList<>(state.activeAugments());
         if (chosen.effectType() == AugmentOption.EffectType.CASH_BONUS) {
             cash = Math.addExact(cash, chosen.value().longValueExact());
+        } else if (chosen.durationMonths() == 0 && chosen.normalEvent() != null) {
+            cash = Math.addExact(cash, chosen.normalEvent().cashDelta());
         } else if (chosen.durationMonths() > 0) {
             active.add(chosen.toActive());
         }
         // Selection changes neither month nor news; retries cannot award a bonus twice.
         var selected = state.withTurnState(cash, List.of(), active, state.eventChain());
+        selected = MonthlySettlement.recordCash(MonthlySettlement.ensure(selected), chosen.title(), cash - state.cash());
         return chosen.normalEvent() == null ? selected : selected.withSelectedNormalEvent(chosen.normalEvent());
     }
 

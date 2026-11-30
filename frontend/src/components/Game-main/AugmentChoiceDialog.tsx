@@ -40,7 +40,7 @@ export function AugmentOptionCard({ augment, index, selected, disabled, onChoose
       {!!normal.cashDelta && <span><span>참여 지원금</span><strong className="up">+{Number(normal.cashDelta).toLocaleString('ko-KR')}원</strong></span>}
     </span>
     <span className="augment-option-description">{normal.description}</span>
-    <span className="augment-option-bottom"><span>이번 턴 결산 1회 적용</span><span className="augment-selection-mark">{selected ? '◆ 선택됨' : '선택하기'}</span></span>
+    <span className="augment-option-bottom"><span>{augment.durationMonths === 0 ? '선택 즉시 지급' : augment.durationMonths === 1 ? '이번 턴 결산 1회 적용' : `결산 ${augment.durationMonths}회 적용`}</span><span className="augment-selection-mark">{selected ? '◆ 선택됨' : '선택하기'}</span></span>
   </button>
   return <button type="button" className={`augment-option ${selected ? 'is-selected' : ''}`} data-theme={view.theme}
     style={{ animationDelay: `${index * 70}ms` }} disabled={disabled} aria-pressed={selected}
