@@ -19,7 +19,9 @@ import com.sw.investmentgame.game.domain.Portfolio;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
 import org.springframework.context.annotation.Profile;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.sw.investmentgame.common.security.CurrentUser;
+import com.sw.investmentgame.auth.application.UserService;
+import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,13 +35,13 @@ public class GameService {
     private final MarketEngine marketEngine;
     private final List<QuestCompletionSource> questCompletionSources;
 
-    public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine) {
-        this(gameFactory, persistence, marketEngine, List.of());
-    }
+    private final CurrentUser currentUser;
+    private final UserService userService;
 
-    @Autowired
     public GameService(GameFactory gameFactory, GamePersistence persistence, MarketEngine marketEngine,
-            List<QuestCompletionSource> questCompletionSources) {
+            List<QuestCompletionSource> questCompletionSources, CurrentUser currentUser, UserService userService) {
+        this.currentUser = currentUser;
+        this.userService = userService;
         this.gameFactory = gameFactory;
         this.persistence = persistence;
         this.marketEngine = marketEngine;
@@ -56,7 +58,7 @@ public class GameService {
             throw new GameException(GameException.Reason.ASSET_CATALOG_UNAVAILABLE,
                     "종목 기본 데이터가 준비되지 않았습니다.");
         }
-        GameEntity entity = new GameEntity(game.getId(), game.getSeed(), progress);
+        GameEntity entity = new GameEntity(game.getId(), currentUser.getUserId(), game.getSeed(), progress);
         persistence.insert(entity);
         return entity;
     }
@@ -169,7 +171,8 @@ public class GameService {
                 || portfolio.returnRate().abs().compareTo(new BigDecimal("99999.99")) > 0) {
             throw new GameException(GameException.Reason.RESULT_OUT_OF_RANGE, "최종 점수가 리더보드 저장 범위를 초과했습니다.");
         }
-        var result = new GameResult(id, nickname, portfolio.totalAssets().intValueExact(), portfolio.returnRate());
+        String playerName = entity.getUserId() == null ? nickname : userService.findById(entity.getUserId()).getPlayerName();
+        var result = new GameResult(id, playerName, portfolio.totalAssets().intValueExact(), portfolio.returnRate());
         try {
             persistence.insertResult(result);
         } catch (DuplicateKeyException exception) {
@@ -203,6 +206,9 @@ public class GameService {
     }
 
     private void validateState(GameEntity entity) {
+        if (!Objects.equals(entity.getUserId(), currentUser.getUserId())) {
+            throw new GameException(GameException.Reason.GAME_ACCESS_DENIED, "이 게임을 시작한 계정으로 접속해 주세요.");
+        }
         GameProgress progress = entity.getProgress();
         if (progress == null || progress.schemaVersion() != GameProgress.SCHEMA_VERSION) {
             throw new GameException(GameException.Reason.GAME_STATE_INVALID,

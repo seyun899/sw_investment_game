@@ -35,6 +35,9 @@ jobs:
 
       - name: Generate credentials for the disposable DB
         run: |
+          jwt=$(openssl rand -base64 32)
+          echo "::add-mask::$jwt"
+          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           echo "MYSQL_ROOT_PASSWORD=$password" >> "$GITHUB_ENV"

@@ -4,6 +4,7 @@ public class GameException extends RuntimeException {
 
     public enum Reason {
         GAME_NOT_FOUND,
+        GAME_ACCESS_DENIED,
         ASSET_CATALOG_UNAVAILABLE,
         GAME_STATE_INVALID,
         INVALID_NICKNAME,

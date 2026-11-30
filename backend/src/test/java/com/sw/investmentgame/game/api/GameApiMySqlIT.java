@@ -81,6 +81,10 @@ class GameApiMySqlIT {
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        String testKey = java.util.Base64.getEncoder().encodeToString(key);
+        registry.add("app.jwt.secret", () -> testKey);
         registry.add("DB_URL", MYSQL::getJdbcUrl);
         registry.add("DB_USERNAME", () -> APPLICATION_USER);
         registry.add("DB_PASSWORD", MYSQL::getPassword);
@@ -99,6 +103,7 @@ class GameApiMySqlIT {
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("DELETE FROM leaderboard");
             statement.executeUpdate("DELETE FROM games");
+            statement.executeUpdate("DELETE FROM users");
             statement.executeUpdate("DELETE FROM assets");
             statement.executeUpdate("INSERT INTO assets (id, symbol, asset_name, category, initial_price) "
                     + "VALUES (1, 'TESTA', '테스트 에너지', '에너지', 10000), (2, 'TESTB', '테스트 ETF', 'ETF', 20000)");
@@ -830,6 +835,39 @@ class GameApiMySqlIT {
     static void stopEngineStub() {
         ENGINE_SERVER.stop(0);
         ENGINE_THREADS.shutdownNow();
+    }
+
+    @Test
+    void memberCanLoginAndOnlyTheOwnerCanReadOrChangeTheirGame() throws Exception {
+        String registration = """
+                {"username":"member01","password":"example-pass-123","playerName":"별빛"}
+                """;
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.playerName").value("별빛"));
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"member01\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized());
+        var login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String owner = "Bearer " + objectMapper.readTree(login.getContentAsByteArray()).get("accessToken").asText();
+        var other = mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(registration.replace("member01", "member02"))).andExpect(status().isOk()).andReturn().getResponse();
+        String stranger = "Bearer " + objectMapper.readTree(other.getContentAsByteArray()).get("accessToken").asText();
+        var game = mockMvc.perform(post("/api/games").header("Authorization", owner))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String id = objectMapper.readTree(game.getContentAsByteArray()).get("gameId").asText();
+        mockMvc.perform(get("/api/games/" + id)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/games/" + id).header("Authorization", stranger)).andExpect(status().isForbidden());
+        mockMvc.perform(monthRequest(id, "1").header("Authorization", stranger)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/games/" + id + "/settlements/missing/ack").header("Authorization", stranger))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/games/" + id + "/danta/cancel").header("Authorization", stranger))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/games/" + id).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(1));
+        mockMvc.perform(monthRequest(id, "1").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2));
     }
 
     private String createGameId() throws Exception {

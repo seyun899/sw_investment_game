@@ -40,8 +40,9 @@ public class GameController {
 
     @PostMapping("/{gameId}/result")
     @ResponseStatus(HttpStatus.CREATED)
-    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request) {
-        return gameService.submitResult(gameId, request.validatedNickname());
+    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request,
+            java.security.Principal principal) {
+        return gameService.submitResult(gameId, principal == null ? request.validatedNickname() : null);
     }
 
     @PostMapping("/{gameId}/trades")

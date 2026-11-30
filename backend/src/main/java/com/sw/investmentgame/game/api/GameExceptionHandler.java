@@ -26,6 +26,7 @@ public class GameExceptionHandler {
     public ResponseEntity<ErrorResponse> handleGameException(GameException exception) {
         HttpStatus status = switch (exception.getReason()) {
             case GAME_NOT_FOUND, SETTLEMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case GAME_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
             case ASSET_CATALOG_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case GAME_STATE_INVALID -> HttpStatus.INTERNAL_SERVER_ERROR;
             case INVALID_NICKNAME -> HttpStatus.BAD_REQUEST;
