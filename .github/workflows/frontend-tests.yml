@@ -6,12 +6,16 @@ on:
     branches: [develop, 'release/**', release, main]
     paths:
       - 'frontend/**'
+      # Frontend tests compare cards and encoding with the production catalogs.
+      - 'backend/src/main/**'
       - 'scripts/repair-catalog-encoding*'
       - '.github/workflows/**'
   pull_request:
     branches: [develop, 'release/**', release, main, feature/backend]
     paths:
       - 'frontend/**'
+      # Frontend tests compare cards and encoding with the production catalogs.
+      - 'backend/src/main/**'
       - 'scripts/repair-catalog-encoding*'
       - '.github/workflows/**'
   workflow_dispatch:

@@ -17,7 +17,7 @@
 | Workflow | 관련 경로 (공통 Workflow 경로 외) | 세부 검증 |
 | --- | --- | --- |
 | Backend Test | backend/** | 보안·현재 사용자, OpenAPI, 이벤트 API, 게임 생성·거래·진행·월말정산·성과·포트폴리오, 퀘스트 서비스·조건, Health 단위 테스트 및 JAR 빌드 |
-| Frontend Test | frontend/**, scripts/repair-catalog-encoding* | 기존 test:game 10개 파일 전체, 카탈로그 인코딩 복구 테스트, ESLint, TypeScript 검사 및 Vite 빌드 |
+| Frontend Test | frontend/**, backend/src/main/**, scripts/repair-catalog-encoding* | 기존 test:game 10개 파일 전체, 카탈로그 인코딩 복구 테스트, ESLint, TypeScript 검사 및 Vite 빌드 |
 | Market Engine Test | market-engine/**, backend/** | 시장 엔진 전체 테스트 및 빌드; 백엔드 MarketEventTest, NormalEventTest, EventChainTest, QuestEventTest |
 | Database Integration Test | backend/**, database/** | 기존 MySQL 8.4 Testcontainers/Failsafe 통합 테스트 전체 |
 | Compose Smoke Test | *compose*.yml, backend/**, frontend/**, market-engine/**, database/**, scripts/verify-event-chain.py | 기존 Docker Compose 빌드·실행·48개 종목 초기화 비교·프론트 프록시 API·게임 생성/월 진행/재조회/정산 확인·뉴스 체인·12개월 게임 수명주기·결과 제출 |
@@ -41,6 +41,8 @@ EventChainBalanceTest의 이벤트 수, 발생 게임 수, 모든 이벤트 발�
 GameApiMySqlIT는 엔진 스텁을 쓰는 DB/API 검증이고, Compose는 실제 market-engine 컨테이너를 포함한 전체 경로 검증이므로 둘 다 필요하다.
 
 Frontend Test는 기존 프론트엔드 10개 테스트 파일 전체와 기존 npm lint/build 스크립트를 새로 CI에서 실행한다.
+프론트엔드 테스트가 백엔드 이벤트 카탈로그·seed-assets.sql과의 일치 여부도 확인하므로 backend/src/main/** 변경 시에도 실행한다.
+추가하는 Node 기반 Actions는 Node 24 지원 버전을 커밋 SHA로 고정한다.
 검사 실패를 숨기는 continue-on-error, 테스트 삭제, assertion 완화, skip 플래그를 추가하지 않는다.
 
 ## 결과와 증거
