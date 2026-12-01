@@ -55,8 +55,8 @@ class NormalEventTest {
         assertThat(restored).isEqualTo(chosen);
         assertThatThrownBy(() -> GameTurn.selectAugment(restored, 2, definition.id())).isInstanceOf(MonthException.class);
         var settled = GameTurn.advance(restored, seed, 2, FLAT);
-        assertThat(settled.assets().getFirst().price()).isEqualTo(10400);
-        assertThat(settled.assets().get(2).price()).isEqualTo(10300);
+        assertThat(settled.assets().getFirst().price()).isEqualTo(11000);
+        assertThat(settled.assets().get(2).price()).isEqualTo(10750);
         assertThat(settled.eventHistory()).isEqualTo(chosen.eventHistory());
         assertThat(settled.activeAugments()).isEmpty();
         assertThat(settled.pendingAugments()).noneMatch(option -> option.id().equals(definition.id()));

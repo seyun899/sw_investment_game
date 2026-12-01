@@ -128,3 +128,5 @@
   .normal-event-choice-art { margin: 10px 0; aspect-ratio: 2.4; }
   .normal-event-option .augment-option-title { font-size: 17px; }
 }
+.augment-option-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; text-align: left; }
+.quest-augment-label { display: inline-block; align-self: flex-start; padding: 4px 10px; border: 1px solid #e8c873; background: #473b21; color: #ffe6a0; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: 1px; }

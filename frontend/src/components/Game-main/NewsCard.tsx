@@ -30,6 +30,7 @@ export default function NewsCard({ event, number, discoveredMonth, onPreview }: 
         </div>
       )}
       <div className="news-card-info">
+        {event.questEvent && <span className="quest-augment-label">퀘스트</span>}
         <div className="news-card-status"><span>{unlocked ? `${discoveredMonth}월에 기록` : '미기록'}</span><span>{unlocked ? '공개 완료' : 'LOCKED'}</span></div>
         {unlocked && <><h3>{event.title}</h3><p className="sr-only">{event.description}</p>
           <ul className="sr-only" aria-label="영향 카테고리">{event.effects.map((effect) => <li key={effect.category}>{effect.category} {effect.rate > 0 ? '상승' : '하락'}</li>)}</ul></>}

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sw.investmentgame.game.application.GameService;
 import com.sw.investmentgame.game.application.MarketEngine;
+import com.sw.investmentgame.game.application.QuestCompletionSource;
 import com.sw.investmentgame.game.domain.*;
 import com.sw.investmentgame.game.persistence.GameEntity;
 import com.sw.investmentgame.game.persistence.GamePersistence;
@@ -41,8 +42,9 @@ class EventChainApiTest {
         entity = new GameEntity(id, 123, state);
         when(persistence.findForUpdate(id)).thenReturn(Optional.of(entity));
         when(persistence.find(id)).thenReturn(Optional.of(entity));
-        when(engine.calculate(anyLong(), anyInt(), anyList())).thenAnswer(call -> ((List<GameProgress.Asset>) call.getArgument(2))
-                .stream().collect(Collectors.toMap(GameProgress.Asset::id, GameProgress.Asset::price)));
+        doAnswer(call -> ((List<GameProgress.Asset>) call.getArgument(2))
+                .stream().collect(Collectors.toMap(GameProgress.Asset::id, GameProgress.Asset::price)))
+                .when(engine).calculate(anyLong(), anyInt(), anyList());
         var service = new GameService(factory, persistence, engine);
         mvc = MockMvcBuilders.standaloneSetup(new GameController(service)).setControllerAdvice(new GameExceptionHandler()).build();
     }
@@ -123,5 +125,42 @@ class EventChainApiTest {
         assertThat(entity.getProgress()).isEqualTo(before);
         mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(3));
         assertThat(entity.getProgress().eventChain().specialEventHistory()).hasSize(1);
+    }
+
+    @Test
+    void optionalQuestAdapterUnlocksEventsUnderTheGameLockAndFailedSettlementPublishesNothing() throws Exception {
+        long seed = java.util.stream.LongStream.range(0, 1000).filter(value -> MarketEventCatalog.choices(value, 2, List.of(),
+                java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST)).stream().anyMatch(option -> option.id().equals("q01"))).findFirst().orElseThrow();
+        entity = new GameEntity(id, seed, entity.getProgress());
+        when(persistence.findForUpdate(id)).thenReturn(Optional.of(entity));
+        when(persistence.find(id)).thenReturn(Optional.of(entity));
+        var source = mock(QuestCompletionSource.class);
+        when(source.completedQuestIds(eq(id), any())).thenReturn(java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST));
+        var service = new GameService(new GameFactory(UUID::randomUUID, () -> seed), persistence, engine, List.of(source));
+        mvc = MockMvcBuilders.standaloneSetup(new GameController(service)).setControllerAdvice(new GameExceptionHandler()).build();
+        assertThat(load().path("pendingAugments")).isEmpty();
+        verifyNoInteractions(source);
+        var before = entity.getProgress();
+        when(engine.calculate(anyLong(), anyInt(), anyList())).thenThrow(new MonthException(MonthException.Reason.MARKET_ENGINE_UNAVAILABLE, "test"));
+        mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(entity.getProgress()).isSameAs(before);
+        doAnswer(call -> ((List<GameProgress.Asset>) call.getArgument(2))
+                .stream().collect(Collectors.toMap(GameProgress.Asset::id, GameProgress.Asset::price)))
+                .when(engine).calculate(anyLong(), anyInt(), anyList());
+        mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pendingAugments.length()").value(3));
+        assertThat(entity.getProgress().pendingAugments()).anyMatch(option -> option.id().equals("q01") && option.normalEvent().questEvent());
+        assertThat(entity.getProgress().eventHistory()).isEmpty();
+        var offered = entity.getProgress();
+        mvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON).content("{\"currentMonth\":1}"))
+                .andExpect(status().isConflict());
+        assertThat(entity.getProgress()).isSameAs(offered);
+        mvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":2,\"selectedAugmentId\":\"q01\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeAugments[0].normalEvent.questEvent").value(true))
+                .andExpect(jsonPath("$.activeAugments[0].normalEvent.cashDelta").value(500000));
+        assertThat(entity.getProgress().cash()).isEqualTo(offered.cash());
+        assertThat(load().path("marketEvent").path("eventId").asText()).isEqualTo("q01");
     }
 }

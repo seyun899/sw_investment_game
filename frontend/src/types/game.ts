@@ -11,6 +11,8 @@ export interface NormalEventDefinition {
   title: string
   description: string
   effects: Array<{ category: string; rate: number }>
+  questEvent?: boolean
+  cashDelta?: number
 }
 
 export interface AugmentOption {
@@ -104,6 +106,7 @@ export type NewsEventId =
   | 'energy-curfew' | 'asteroid-strike' | 'currency-adoption' | 'modular-habitat' | 'defense-drill' | 'quantum-communication'
   | 'zero-g-sports-league' | 'asteroid-deflection-test'
   | 'alien-invasion-declaration'
+  | 'q01' | 'q02' | 'q03' | 'q04' | 'q05' | 'q06'
 
 export interface NewsEvent {
   id: NewsEventId
@@ -112,6 +115,8 @@ export interface NewsEvent {
   description: string
   image: string
   effects: Array<{ category: AssetCategory; rate: number }>
+  questEvent?: boolean
+  cashDelta?: number
 }
 
 export interface MarketOverviewData {
