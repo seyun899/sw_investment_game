@@ -24,6 +24,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      JWT_SECRET: ${JWT_SECRET:-}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     depends_on:
@@ -53,6 +54,9 @@ services:
       - ./backend/src/main/resources/db/manual/seed-assets.sql:/docker-entrypoint-initdb.d/03-assets.sql:ro
       - ./database/views/01_create_view.sql:/docker-entrypoint-initdb.d/04-views.sql:ro
       - ./database/users/01_create_user.sql:/docker-entrypoint-initdb.d/05-users.sql:ro
+      - ./database/migrations/02_member_accounts.sql:/docker-entrypoint-initdb.d/06-member-accounts.sql:ro
+      - ./database/migrations/03_quests.sql:/docker-entrypoint-initdb.d/07-quests.sql:ro
+      - ./database/migrations/04_game_history.sql:/docker-entrypoint-initdb.d/08-game-history.sql:ro
     networks:
       - project-network
     healthcheck:

@@ -13,3 +13,8 @@ spring:
 
 market-engine:
   base-url: ${MARKET_ENGINE_URL:http://localhost:8081}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: 36000

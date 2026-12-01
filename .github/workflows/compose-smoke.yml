@@ -1,21 +1,39 @@
-name: Compose game smoke test
+name: Compose Smoke Test
 
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
 on:
   push:
-    branches: ['feature/**', develop, 'release/**', release, main]
+    branches: [develop, 'release/**', release, main]
     paths:
       - '*compose*.yml'
       - 'database/**'
       - 'backend/**'
       - 'market-engine/**'
       - 'frontend/**'
-      - '.github/workflows/compose-smoke.yml'
+      - 'scripts/verify-event-chain.py'
+      - '.github/workflows/**'
   pull_request:
     branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - '*compose*.yml'
+      - 'database/**'
+      - 'backend/**'
+      - 'market-engine/**'
+      - 'frontend/**'
+      - 'scripts/verify-event-chain.py'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   fresh-game:
@@ -31,6 +49,9 @@ jobs:
 
       - name: Generate credentials for the disposable DB
         run: |
+          jwt=$(openssl rand -base64 32)
+          echo "::add-mask::$jwt"
+          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           echo "MYSQL_ROOT_PASSWORD=$password" >> "$GITHUB_ENV"
@@ -62,12 +83,33 @@ jobs:
           test "$code" = 201
           jq -e '.currentMonth == 1 and .cash == 10000000 and .status == "PLAYING" and (.assets | length) == 48' "$game"
           id=$(jq -er '.gameId' "$game")
-          curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" | jq -e '.currentMonth == 2'
-          curl -fsS "$api/games/$id" | jq -e --arg id "$id" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48'
+          settlement="$RUNNER_TEMP/settlement.json"
+          curl -fsS --json '{"currentMonth":1}' "$api/games/$id/months/next" > "$settlement"
+          jq -e '.currentMonth == 2 and (.pendingAugments | length) == 3 and .pendingSettlement.fromMonth == 1 and .pendingSettlement.toMonth == 2' "$settlement"
+          report=$(jq -er '.pendingSettlement.id' "$settlement")
+          curl -fsS "$api/games/$id" | jq -e --arg id "$id" --arg report "$report" '.gameId == $id and .currentMonth == 2 and (.assets | length) == 48 and .pendingSettlement.id == $report'
+          curl -fsS -X POST "$api/games/$id/settlements/$report/ack" | jq -e '.pendingSettlement == null and .currentMonth == 2'
+
+      - name: Verify news chains and full game lifecycle
+        run: |
+          address=$(docker compose port frontend 5173)
+          GAME_API_URL="http://127.0.0.1:${address##*:}/api" python3 scripts/verify-event-chain.py
 
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --tail 100 backend frontend market-engine mysql
+
+      - name: Preserve test reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: compose-smoke-reports
+          path: |
+            ${{ runner.temp }}/game.json
+            ${{ runner.temp }}/settlement.json
+            ${{ runner.temp }}/expected.tsv
+            ${{ runner.temp }}/actual.tsv
+          retention-days: 14
 
       - name: Remove the disposable stack
         if: always()

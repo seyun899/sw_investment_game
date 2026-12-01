@@ -22,6 +22,10 @@ public class GameEntity {
     @Column(name = "id", length = 16, nullable = false, updatable = false)
     private UUID id;
 
+    // 로그인&회원가입
+    @Column(name = "user_id", updatable = false)
+    private Integer userId;
+
     @Column(name = "seed", nullable = false, updatable = false)
     private long seed;
 
@@ -36,7 +40,15 @@ public class GameEntity {
     }
 
     public GameEntity(UUID id, long seed, GameProgress progress) {
+        this(id, null, seed, progress);
+    }
+
+    public GameEntity(UUID id, Integer userId, long seed, GameProgress progress) {
         this.id = id;
+
+        // 로그인&회원가입
+        this.userId = userId;
+
         this.seed = seed;
         this.progress = progress;
     }
@@ -47,6 +59,11 @@ public class GameEntity {
 
     public GameProgress getProgress() {
         return progress;
+    }
+
+    // 로그인&회원가입
+    public Integer getUserId() {
+        return userId;
     }
 
     public long getSeed() {

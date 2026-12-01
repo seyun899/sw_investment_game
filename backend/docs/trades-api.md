@@ -1,5 +1,7 @@
 # 매수·매도 API
 
+`pendingAugments`가 있으면 `409 AUGMENT_REQUIRED`로 거래를 거부합니다. [증강 선택 API](special-event-chain-api.md)를 먼저 완료하세요. 거래 후에도 뉴스·특수 이벤트·증강 상태는 유지합니다.
+
 게임 생성·조회 및 DB 실행 조건은 [game-api.md](game-api.md)를 따릅니다.
 거래는 `db` 프로필에서 활성화됩니다.
 

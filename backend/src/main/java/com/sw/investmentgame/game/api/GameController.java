@@ -11,8 +11,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -40,8 +40,9 @@ public class GameController {
 
     @PostMapping("/{gameId}/result")
     @ResponseStatus(HttpStatus.CREATED)
-    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request) {
-        return gameService.submitResult(gameId, request.validatedNickname());
+    public GameResult submitResult(@PathVariable UUID gameId, @RequestBody SubmitResultRequest request,
+            java.security.Principal principal) {
+        return gameService.submitResult(gameId, principal == null ? request.validatedNickname() : null);
     }
 
     @PostMapping("/{gameId}/trades")
@@ -49,8 +50,38 @@ public class GameController {
         return GameResponse.from(gameService.trade(gameId, request.assetId(), request.side(), request.validatedQuantity()));
     }
 
+    @PostMapping("/{gameId}/augments/select")
+    public GameResponse selectAugment(@PathVariable UUID gameId, @RequestBody AdvanceMonthRequest request) {
+        return GameResponse.from(gameService.selectAugment(gameId, request.validatedMonth(), request.selectedAugmentId()));
+    }
+
     @PostMapping("/{gameId}/months/next")
     public GameResponse advanceMonth(@PathVariable UUID gameId, @RequestBody AdvanceMonthRequest request) {
-        return GameResponse.from(gameService.advanceMonth(gameId, request.validatedMonth()));
+        return GameResponse.from(gameService.advanceMonth(gameId, request.validatedMonth(), request.selectedAugmentId()));
+    }
+
+    @PostMapping("/{gameId}/danta/start")
+    public GameResponse startDanta(@PathVariable UUID gameId, @RequestBody DantaStartRequest request) {
+        return GameResponse.from(gameService.startDanta(gameId, request.assetId(), request.validatedBudget(), request.validatedQuantity()));
+    }
+
+    @PostMapping("/{gameId}/danta/trades")
+    public GameResponse tradeDanta(@PathVariable UUID gameId, @RequestBody DantaTradeRequest request) {
+        return GameResponse.from(gameService.tradeDanta(gameId, request.side(), request.validatedPrice()));
+    }
+
+    @PostMapping("/{gameId}/danta/finish")
+    public GameResponse finishDanta(@PathVariable UUID gameId, @RequestBody DantaTradeRequest request) {
+        return GameResponse.from(gameService.finishDanta(gameId, request.validatedPrice()));
+    }
+
+    @PostMapping("/{gameId}/danta/cancel")
+    public GameResponse cancelDanta(@PathVariable UUID gameId) {
+        return GameResponse.from(gameService.cancelDanta(gameId));
+    }
+
+    @PostMapping("/{gameId}/settlements/{reportId}/ack")
+    public GameResponse acknowledgeSettlement(@PathVariable UUID gameId, @PathVariable String reportId) {
+        return GameResponse.from(gameService.acknowledgeSettlement(gameId, reportId));
     }
 }

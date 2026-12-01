@@ -1,5 +1,7 @@
 # 게임 생성·조회 API
 
+뉴스·특수 이벤트·증강 선택의 추가 계약은 [special-event-chain-api.md](special-event-chain-api.md)를 참조합니다. 기존 응답에 `eventChain`과 `canTrade`를 추가합니다.
+
 ## 실행 조건
 
 - Java 21, MySQL 8.4
@@ -60,10 +62,19 @@ mysql --default-character-set=utf8mb4 --host=127.0.0.1 --user=DB_INIT_USER --pas
 - 초기 데이터는 변경 이력을 추적할 수 있도록 출처 커밋을 고정했습니다. 이후 프론트 변경을 자동으로 덮어쓰지 않습니다.
 - 새 종목의 최소·최대 변동률은 종목 SQL의 값을 사용합니다. 이미 들어 있는 종목의 변동률을 변경하려면 별도 데이터 갱신이 필요합니다.
 
+## 회원가입과 로그인
+
+| 요청 | JSON 필드 | 성공 응답 |
+|---|---|---|
+| `POST /api/auth/register` | `username`, `password`, `playerName` | 200, 가입한 계정의 토큰 |
+| `POST /api/auth/login` | `username`, `password` | 200, 로그인한 계정의 토큰 |
+
+두 응답 모두 `accessToken`, `tokenType`(Bearer), `expiresIn`(초), `userId`, `username`, `playerName`을 포함합니다. 이미 사용 중인 아이디로 가입하면 409, 아이디나 비밀번호가 틀리면 401을 반환합니다.
+
 ## POST /api/games
 
 요청 본문은 필요 없습니다. UUID·시드·월·현금은 서버가 생성합니다.
-본문을 보내도 초기 상태 결정에 사용하지 않습니다. 로그인·닉네임 입력은 없습니다.
+회원은 게임 생성부터 조회·거래·단타·월 진행·결산·결과 제출까지 모든 게임 요청에 `Authorization: Bearer <accessToken>`을 보냅니다. 자격 증명을 생략하면 게스트 게임을 생성합니다. 회원 게임을 게스트나 다른 계정으로 열면 403을 반환합니다.
 
 ```bash
 curl -i -X POST http://localhost:8080/api/games

@@ -1,0 +1,72 @@
+name: Market Engine Test
+
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
+on:
+  push:
+    branches: [develop, 'release/**', release, main]
+    paths:
+      - 'market-engine/**'
+      - 'backend/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - 'market-engine/**'
+      - 'backend/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  market-engine-tests:
+    name: Price engine and event application tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21 and Maven cache
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+            market-engine/pom.xml
+            market-engine/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Test and package market engine
+        working-directory: market-engine
+        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true verify
+
+      - name: Verify deterministic normal, special and quest event effects
+        working-directory: backend
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true
+          -Dtest=MarketEventTest,NormalEventTest,EventChainTest,QuestEventTest test
+
+      - name: Preserve test reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: market-engine-test-reports
+          path: |
+            market-engine/target/surefire-reports/
+            backend/target/surefire-reports/
+          retention-days: 14
+

@@ -4,7 +4,7 @@ public class TradeException extends RuntimeException {
 
     public enum Reason {
         INVALID_TRADE, ASSET_NOT_FOUND, INSUFFICIENT_CASH, INSUFFICIENT_HOLDINGS,
-        GAME_FINISHED, INVALID_TRADE_AMOUNT, INVALID_GAME_STATE
+        GAME_FINISHED, AUGMENT_REQUIRED, INVALID_TRADE_AMOUNT, INVALID_GAME_STATE
     }
 
     private final Reason reason;

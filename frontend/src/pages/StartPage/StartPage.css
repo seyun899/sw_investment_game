@@ -85,6 +85,30 @@
 .start-copy h1 { font-size: clamp(34px, 5.1vw, 58px); line-height: 1.32; letter-spacing: -2px; font-weight: 700; }
 .start-copy h1 span { color: var(--yellow); }
 .start-description { color: var(--muted); margin-top: 20px; line-height: 2; font-size: 13px; }
+.login-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 31px; }
+.login-actions .auth-field { display: flex; flex-direction: column; gap: 6px; }
+.login-actions button:not(.sign-primary), .login-actions input {
+  min-height: 50px;
+  padding: 0 20px;
+  border: 3px solid var(--border-light);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .12s, filter .12s;
+}
+.login-primary {
+  min-width: 128px;
+  border-color: #fff0a0 !important;
+  background: var(--yellow);
+  color: #181320;
+  box-shadow: 4px 4px 0 #8f761c;
+}
+.sign-primary {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-align: right;
+  background-color: transparent;
+  border: none;
+}
 .start-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 31px; }
 .start-actions button, .dialog-start {
   min-height: 50px;
@@ -177,7 +201,7 @@
   .start-copy { grid-column: 1; grid-row: 2; text-align: center; padding: 10px 0 25px; }
   .start-copy h1 { font-size: clamp(34px, 9vw, 48px); }
   .start-eyebrow { font-size: 8px; }
-  .start-actions, .start-meta { justify-content: center; }
+  .login-actions, .start-actions, .start-meta { justify-content: center; }
   .start-description { font-size: 11px; }
   .start-guide { grid-template-columns: 1fr; margin-bottom: 18px; }
   .start-guide article { min-height: 80px; border-right: 0; border-bottom: 2px solid var(--border-muted); }

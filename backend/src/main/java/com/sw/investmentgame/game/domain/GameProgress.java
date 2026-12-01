@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.sw.investmentgame.game.domain.GameProgress.PricePoint;
+import com.sw.investmentgame.game.domain.GameProgress.Trade;
 
 public record GameProgress(
         int schemaVersion,
@@ -20,12 +22,86 @@ public record GameProgress(
         List<Trade> trades,
         List<MonthlyPerformance> performanceHistory,
         MarketEvent marketEvent,
-        List<OccurredEvent> eventHistory) {
+        List<OccurredEvent> eventHistory,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount,
+        EventChainProgress eventChain,
+        int dantaUsesMonth, DantaSession dantaSession, MonthlySettlement.Book settlementBook, List<QuestProgress> quests) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int TOTAL_MONTHS = 12;
 
+    public GameProgress(
+        int schemaVersion,
+        int currentMonth,
+        int totalMonths,
+        long initialCash,
+        long cash,
+        GameStatus status,
+        List<Asset> assets,
+        Map<String, Position> positions,
+        Map<String, List<PricePoint>> histories,
+        List<Trade> trades,
+        List<MonthlyPerformance> performanceHistory,
+        MarketEvent marketEvent,
+        List<OccurredEvent> eventHistory,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount,
+        EventChainProgress eventChain) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory, pendingAugments, activeAugments, newsTriggerCount, eventChain, 0, null, null);
+    }
+
+    public GameProgress(int schemaVersion, int currentMonth, int totalMonths, long initialCash, long cash,
+            GameStatus status, List<Asset> assets, Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories, List<Trade> trades, List<MonthlyPerformance> performanceHistory,
+            MarketEvent marketEvent, List<OccurredEvent> eventHistory, int dantaUsesMonth, DantaSession dantaSession,
+            List<AugmentOption> pendingAugments, List<ActiveAugment> activeAugments, int newsTriggerCount) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, EventChainProgress.empty(), dantaUsesMonth, dantaSession, null);
+    }
+
+    public GameProgress(
+        int schemaVersion,
+        int currentMonth,
+        int totalMonths,
+        long initialCash,
+        long cash,
+        GameStatus status,
+        List<Asset> assets,
+        Map<String, Position> positions,
+        Map<String, List<PricePoint>> histories,
+        List<Trade> trades,
+        List<MonthlyPerformance> performanceHistory,
+        MarketEvent marketEvent,
+        List<OccurredEvent> eventHistory,
+        List<AugmentOption> pendingAugments,
+        List<ActiveAugment> activeAugments,
+        int newsTriggerCount,
+        EventChainProgress eventChain,
+        int dantaUsesMonth, DantaSession dantaSession, MonthlySettlement.Book settlementBook) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, marketEvent, eventHistory, pendingAugments, activeAugments, newsTriggerCount,
+                eventChain, dantaUsesMonth, dantaSession, settlementBook, List.of());
+    }
+
+    public GameProgress withQuests(List<QuestProgress> nextQuests) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, dantaUsesMonth, dantaSession,
+                settlementBook, nextQuests);
+    }
+
+    public GameProgress withSettlementBook(MonthlySettlement.Book book) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, dantaUsesMonth, dantaSession, book, quests);
+    }
+
     public GameProgress {
+        quests = quests == null ? List.of() : List.copyOf(quests);
         assets = List.copyOf(assets);
         positions = Map.copyOf(positions);
         Map<String, List<PricePoint>> historyCopy = new LinkedHashMap<>();
@@ -35,6 +111,10 @@ public record GameProgress(
         performanceHistory = performanceHistory == null ? List.of() : List.copyOf(performanceHistory);
         marketEvent = marketEvent == null ? MarketEvent.initial() : marketEvent;
         eventHistory = eventHistory == null ? List.of() : List.copyOf(eventHistory);
+        pendingAugments = pendingAugments == null ? List.of() : List.copyOf(pendingAugments);
+        activeAugments = activeAugments == null ? List.of() : List.copyOf(activeAugments);
+        newsTriggerCount = Math.max(0, newsTriggerCount);
+        eventChain = eventChain == null ? EventChainProgress.empty() : eventChain;
     }
 
     public GameProgress(
@@ -49,7 +129,7 @@ public record GameProgress(
             Map<String, List<PricePoint>> histories,
             List<Trade> trades) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
     }
 
     public GameProgress(
@@ -65,7 +145,71 @@ public record GameProgress(
             List<Trade> trades,
             List<MonthlyPerformance> performanceHistory) {
         this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
-                performanceHistory, MarketEvent.initial(), List.of());
+                performanceHistory, MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
+    }
+
+    public GameProgress(
+            int schemaVersion,
+            int currentMonth,
+            int totalMonths,
+            long initialCash,
+            long cash,
+            GameStatus status,
+            List<Asset> assets,
+            Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories,
+            List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory,
+            MarketEvent marketEvent,
+            List<OccurredEvent> eventHistory) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories, trades,
+                performanceHistory, marketEvent, eventHistory, List.of(), List.of(), 0);
+    }
+
+    // Schema-v1 compatibility. The old counter cannot identify any actual news.
+    public GameProgress(int schemaVersion, int currentMonth, int totalMonths, long initialCash, long cash,
+            GameStatus status, List<Asset> assets, Map<String, Position> positions,
+            Map<String, List<PricePoint>> histories, List<Trade> trades,
+            List<MonthlyPerformance> performanceHistory, MarketEvent marketEvent, List<OccurredEvent> eventHistory,
+            List<AugmentOption> pendingAugments, List<ActiveAugment> activeAugments, int newsTriggerCount) {
+        this(schemaVersion, currentMonth, totalMonths, initialCash, cash, status, assets, positions, histories,
+                trades, performanceHistory, marketEvent, eventHistory, pendingAugments, activeAugments,
+                newsTriggerCount, EventChainProgress.empty());
+    }
+
+    public GameProgress withTurnState(long nextCash, List<AugmentOption> pending, List<ActiveAugment> active,
+            EventChainProgress chain) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, nextCash, status,
+                assets, positions, histories, trades, performanceHistory, marketEvent, eventHistory,
+                pending, active, newsTriggerCount, chain, dantaUsesMonth, dantaSession, settlementBook, quests);
+    }
+
+    public GameProgress withTrade(long nextCash, Map<String, Position> nextPositions, List<Trade> nextTrades) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, nextCash, status,
+                assets, nextPositions, histories, nextTrades, performanceHistory, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, dantaUsesMonth, dantaSession, settlementBook, quests);
+    }
+
+    public GameProgress withSelectedNormalEvent(MarketEventCatalog.EventDefinition event) {
+        var selected = new java.util.ArrayList<>(eventHistory);
+        selected.add(OccurredEvent.from(currentMonth, event));
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performanceHistory, MarketEvent.from(currentMonth, event), selected,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, dantaUsesMonth, dantaSession, settlementBook, quests);
+    }
+
+    public GameProgress withMonthlySnapshot(int month, List<Asset> nextAssets,
+            Map<String, List<PricePoint>> nextHistories, MarketEvent nextEvent, List<OccurredEvent> nextEvents) {
+        return new GameProgress(schemaVersion, month, totalMonths, initialCash, cash,
+                month == TOTAL_MONTHS ? GameStatus.FINISHED : GameStatus.PLAYING,
+                nextAssets, positions, nextHistories, trades, performanceHistory, nextEvent, nextEvents,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, 0, null, settlementBook, quests);
+    }
+
+    public GameProgress withPerformanceHistory(List<MonthlyPerformance> performance) {
+        return new GameProgress(schemaVersion, currentMonth, totalMonths, initialCash, cash, status,
+                assets, positions, histories, trades, performance, marketEvent, eventHistory,
+                pendingAugments, activeAugments, newsTriggerCount, eventChain, dantaUsesMonth, dantaSession, settlementBook, quests);
     }
 
     public static GameProgress start(Game game, List<AssetCatalogItem> catalog) {
@@ -96,11 +240,9 @@ public record GameProgress(
         }
         GameProgress initial = new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
                 Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(), MarketEvent.initial(), List.of());
+                List.of(), MarketEvent.initial(), List.of(), List.of(), List.of(), 0);
         MonthlyPerformance firstMonth = MonthlyPerformance.from(game.getCurrentMonth(), Portfolio.evaluate(initial));
-        return new GameProgress(SCHEMA_VERSION, game.getCurrentMonth(), TOTAL_MONTHS,
-                Game.INITIAL_CASH, game.getCash(), game.getStatus(), assets, Map.of(), histories, List.of(),
-                List.of(firstMonth), MarketEvent.initial(), List.of());
+        return MonthlySettlement.initialize(initial.withPerformanceHistory(List.of(firstMonth)));
     }
 
     public record Asset(String id, String symbol, String name, String category, long price,
@@ -116,11 +258,13 @@ public record GameProgress(
         }
     }
 
-    // MySQL JSON numeric values may round fractions to double precision.
     public record Position(int quantity, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal averagePrice) {
     }
 
     public record PricePoint(int month, long price) {
+    }
+
+    public record DantaSession(String assetId, long initialCash, long cash, int unitQuantity, int shares) {
     }
 
     public record Trade(String id, int month, String assetId, String side, int quantity, long price, long totalAmount) {
@@ -153,7 +297,7 @@ public record GameProgress(
                     null,
                     0,
                     "갤럭시 시장 개장",
-                    "1,000만 원으로 투자를 시작하세요. 월 진행 시 시장 이벤트와 주가가 갱신됩니다.",
+                    "1,000만 원으로 투자를 시작하세요. 2월부터 일반 이벤트 3개 중 하나를 선택합니다.",
                     "1개월");
         }
 

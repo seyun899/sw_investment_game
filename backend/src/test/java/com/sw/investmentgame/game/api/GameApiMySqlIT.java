@@ -1,5 +1,6 @@
 package com.sw.investmentgame.game.api;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -18,6 +19,9 @@ import com.sun.net.httpserver.HttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sw.investmentgame.game.domain.GameFactory;
+import com.sw.investmentgame.game.domain.EventChainProgress;
+import com.sw.investmentgame.game.domain.QuestEventCatalog;
+import com.sw.investmentgame.game.domain.MarketEventCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -73,10 +77,16 @@ class GameApiMySqlIT {
             .withUsername("bootstrap")
             .withPassword("test-password")
             .withCopyFileToContainer(MountableFile.forClasspathResource("db/init.sql"),
-                    "/docker-entrypoint-initdb.d/01-test.sql");
+                    "/docker-entrypoint-initdb.d/01-test.sql")
+            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/03_quests.sql"), "/docker-entrypoint-initdb.d/03-quests.sql")
+            .withCopyFileToContainer(MountableFile.forHostPath("../database/migrations/04_game_history.sql"), "/docker-entrypoint-initdb.d/04-game-history.sql");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        String testKey = java.util.Base64.getEncoder().encodeToString(key);
+        registry.add("app.jwt.secret", () -> testKey);
         registry.add("DB_URL", MYSQL::getJdbcUrl);
         registry.add("DB_USERNAME", () -> APPLICATION_USER);
         registry.add("DB_PASSWORD", MYSQL::getPassword);
@@ -93,8 +103,11 @@ class GameApiMySqlIT {
         ENGINE_MODE.set("ok");
         ENGINE_CALLS.set(0);
         try (Connection connection = rootConnection(); var statement = connection.createStatement()) {
+            statement.execute("GRANT SELECT ON project_db.vw_quests TO 'testapp'@'%'");
+            statement.execute("GRANT SELECT ON project_db.vw_quest_reward_events TO 'testapp'@'%'");
             statement.executeUpdate("DELETE FROM leaderboard");
             statement.executeUpdate("DELETE FROM games");
+            statement.executeUpdate("DELETE FROM users");
             statement.executeUpdate("DELETE FROM assets");
             statement.executeUpdate("INSERT INTO assets (id, symbol, asset_name, category, initial_price) "
                     + "VALUES (1, 'TESTA', '테스트 에너지', '에너지', 10000), (2, 'TESTB', '테스트 ETF', 'ETF', 20000)");
@@ -214,6 +227,48 @@ class GameApiMySqlIT {
         mockMvc.perform(get("/api/games/" + id))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("GAME_STATE_INVALID"));
+    }
+
+    @Test
+    void questCompletionAndOneTimeRewardSurviveSeparateDatabaseTransactions() throws Exception {
+        String id = createGameId();
+        long seed = java.util.stream.LongStream.range(0, 1000).filter(value -> MarketEventCatalog.choices(value, 2, java.util.List.of(),
+                java.util.Set.of(QuestEventCatalog.PRIMARY_CAPITAL_QUEST)).stream().anyMatch(option -> option.id().equals("q01"))).findFirst().orElseThrow();
+        try (var connection = rootConnection(); var statement = connection.prepareStatement(
+                "UPDATE games SET seed = ?, progress_data = JSON_SET(progress_data, '$.cash', ?) WHERE id = ?")) {
+            statement.setLong(1, seed);
+            statement.setLong(2, 20_000_000L);
+            statement.setBytes(3, uuidBytes(UUID.fromString(id)));
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+        }
+        var offered = objectMapper.readTree(mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingAugments.length()").value(3))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(offered);
+        mockMvc.perform(monthRequest(id, "1")).andExpect(status().isConflict());
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(offered);
+        acknowledgePendingSettlement(id);
+        var selected = objectMapper.readTree(mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":2,\"selectedAugmentId\":\"q01\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeAugments[0].normalEvent.questEvent").value(true))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(selected.path("cash")).isEqualTo(offered.path("cash"));
+        assertThat(objectMapper.readTree(loadGame(id))).isEqualTo(selected);
+        var awarded = objectMapper.readTree(mockMvc.perform(monthRequest(id, "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeAugments.length()").value(0)).andReturn().getResponse().getContentAsString());
+        long expectedCash = 20_500_000;
+        for (var turn : java.util.List.of(offered, awarded)) {
+            for (var entry : turn.path("pendingSettlement").path("cashEntries")) {
+                if (entry.path("title").asText().equals("관망 보너스")) expectedCash += entry.path("amount").asLong();
+            }
+        }
+        for (var surprise : awarded.path("eventChain").path("surpriseHistory")) expectedCash += surprise.path("cashDelta").asLong();
+        for (var special : awarded.path("eventChain").path("chains")) expectedCash += special.path("occurrence").path("cashDelta").asLong();
+        assertThat(awarded.path("cash").asLong()).isEqualTo(expectedCash);
+        finishGame(id);
+        int occurrences = 0;
+        for (var event : objectMapper.readTree(loadGame(id)).path("eventHistory")) if (event.path("eventId").asText().equals("q01")) occurrences++;
+        assertThat(occurrences).isEqualTo(1);
     }
 
     @Test
@@ -463,13 +518,13 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.cash").value(9980000))
                 .andExpect(jsonPath("$.positions['1'].quantity").value(2))
                 .andExpect(jsonPath("$.positions['1'].averagePrice").value(10000))
-                .andExpect(jsonPath("$.assets[0].price").value(11000))
-                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_002_000))
+                .andExpect(jsonPath("$.assets[0].price").value(11055))
+                .andExpect(jsonPath("$.portfolio.totalAssets").value(10_002_110))
                 .andExpect(jsonPath("$.portfolio.returnRate").value(0.02))
-                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_000))
-                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.0))
+                .andExpect(jsonPath("$.portfolio.holdingsProfit").value(2_110))
+                .andExpect(jsonPath("$.portfolio.holdings[0].returnRate").value(10.55))
                 .andExpect(jsonPath("$.assets[1].price").value(19500))
-                .andExpect(jsonPath("$.assets[0].changeRate").value(10))
+                .andExpect(jsonPath("$.assets[0].changeRate").value(10.55))
                 .andExpect(jsonPath("$.assets[0].minChangeRate").doesNotExist())
                 .andExpect(jsonPath("$.histories['1'].length()").value(2))
                 .andReturn().getResponse().getContentAsString();
@@ -482,12 +537,9 @@ class GameApiMySqlIT {
     }
 
     @Test
-    void exactlyElevenAdvancesFinishGameAndSetEndTime() throws Exception {
+    void settlementsReachTwelveIncludingForcedMonthsAndSetEndTime() throws Exception {
         String id = createGameId();
-        for (int month = 1; month <= 11; month++) {
-            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.currentMonth").value(month + 1));
-        }
+        finishGame(id);
         mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.status").value("FINISHED"))
                 .andExpect(jsonPath("$.histories['1'].length()").value(12));
         mockMvc.perform(monthRequest(id, "12")).andExpect(status().isConflict())
@@ -602,8 +654,8 @@ class GameApiMySqlIT {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].rank").value(1))
                 .andExpect(jsonPath("$[0].nickname").value("두번째"))
-                .andExpect(jsonPath("$[0].totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$[0].returnRate").value(2047.0))
+                .andExpect(jsonPath("$[0].totalAssets").value(objectMapper.readTree(loadGame(secondGame)).path("portfolio").path("totalAssets").intValue()))
+                .andExpect(jsonPath("$[0].returnRate").value(objectMapper.readTree(loadGame(secondGame)).path("portfolio").path("returnRate").doubleValue()))
                 .andExpect(jsonPath("$[1].rank").value(2))
                 .andExpect(jsonPath("$[1].nickname").value("첫번째"));
     }
@@ -616,14 +668,18 @@ class GameApiMySqlIT {
         String id = createGameId();
         mockMvc.perform(tradeRequest(id, "1", "buy", 10)).andExpect(status().isOk());
         finishGame(id);
+        var finalState = objectMapper.readTree(loadGame(id));
+        int expectedTotal = finalState.path("cash").intValue() + 10 * finalState.path("assets").get(0).path("price").intValue();
+        double expectedReturn = BigDecimal.valueOf(expectedTotal - 10_000_000L).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(10_000_000), 2, java.math.RoundingMode.HALF_UP).doubleValue();
         String nickname = "🚀".repeat(49) + "별";
         String request = objectMapper.writeValueAsString(java.util.Map.of("nickname", "　" + nickname + " ",
                 "totalAssets", 1, "returnRate", -100));
         mockMvc.perform(resultRequest(id, request)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.gameId").value(id))
                 .andExpect(jsonPath("$.nickname").value(nickname))
-                .andExpect(jsonPath("$.totalAssets").value(214_700_000))
-                .andExpect(jsonPath("$.returnRate").value(2047.0));
+                .andExpect(jsonPath("$.totalAssets").value(expectedTotal))
+                .andExpect(jsonPath("$.returnRate").value(expectedReturn));
         mockMvc.perform(resultRequest(id, "{\"nickname\":\"교체\"}")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESULT_ALREADY_SUBMITTED"));
 
@@ -633,8 +689,8 @@ class GameApiMySqlIT {
             try (var rows = statement.executeQuery()) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getString(1)).isEqualTo(nickname);
-                assertThat(rows.getInt(2)).isEqualTo(214_700_000);
-                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo("2047.00");
+                assertThat(rows.getInt(2)).isEqualTo(expectedTotal);
+                assertThat(rows.getBigDecimal(3)).isEqualByComparingTo(BigDecimal.valueOf(expectedReturn));
                 assertThat(rows.next()).isFalse();
             }
         }
@@ -705,8 +761,20 @@ class GameApiMySqlIT {
     }
 
     private void finishGame(String id) throws Exception {
-        for (int month = 1; month <= 11; month++) {
-            mockMvc.perform(monthRequest(id, Integer.toString(month))).andExpect(status().isOk());
+        while (true) {
+            acknowledgePendingSettlement(id);
+            var state = objectMapper.readTree(loadGame(id));
+            if (state.path("status").asText().equals("FINISHED")) return;
+            if (!state.path("pendingAugments").isEmpty()) {
+                JsonNode choice = null;
+                for (var option : state.path("pendingAugments")) {
+                    if (!option.path("effectType").asText().equals("CASH_BONUS")) { choice = option; break; }
+                }
+                mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("currentMonth", state.path("currentMonth").asInt(),
+                                "selectedAugmentId", choice.path("id").asText())))).andExpect(status().isOk());
+            }
+            mockMvc.perform(monthRequest(id, state.path("currentMonth").asText())).andExpect(status().isOk());
         }
     }
 
@@ -773,6 +841,79 @@ class GameApiMySqlIT {
         ENGINE_THREADS.shutdownNow();
     }
 
+    @Test
+    void memberCanLoginAndOnlyTheOwnerCanReadOrChangeTheirGame() throws Exception {
+        String registration = """
+                {"username":"member01","password":"example-pass-123","playerName":"별빛"}
+                """;
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.playerName").value("별빛"));
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"member01\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized());
+        var login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String owner = "Bearer " + objectMapper.readTree(login.getContentAsByteArray()).get("accessToken").asText();
+        var other = mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(registration.replace("member01", "member02"))).andExpect(status().isOk()).andReturn().getResponse();
+        String stranger = "Bearer " + objectMapper.readTree(other.getContentAsByteArray()).get("accessToken").asText();
+        var game = mockMvc.perform(post("/api/games").header("Authorization", owner))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String id = objectMapper.readTree(game.getContentAsByteArray()).get("gameId").asText();
+        mockMvc.perform(get("/api/games/" + id)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/games/" + id).header("Authorization", stranger)).andExpect(status().isForbidden());
+        mockMvc.perform(monthRequest(id, "1").header("Authorization", stranger)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/games/" + id + "/settlements/missing/ack").header("Authorization", stranger))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/games/" + id + "/danta/cancel").header("Authorization", stranger))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/games/" + id).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(1));
+        mockMvc.perform(monthRequest(id, "1").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentMonth").value(2));
+    }
+
+    @Test
+    void tracksPricesSnapshotsAndSelectedEventsPerGameAndMonth() throws Exception {
+        String first = createGameId();
+        String second = createGameId();
+        for (String id : java.util.List.of(first, second)) {
+            mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk());
+            var body = mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            var state = objectMapper.readTree(body);
+            acknowledgePendingSettlement(id);
+            String choice = state.path("pendingAugments").get(0).path("id").asText();
+            mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(java.util.Map.of("currentMonth", 2, "selectedAugmentId", choice))))
+                    .andExpect(status().isOk());
+            mockMvc.perform(monthRequest(id, "1")).andExpect(status().isConflict());
+            try (var connection = rootConnection(); var query = connection.prepareStatement("""
+                    SELECT p.current_price, h.previous_price, h.current_price, s.total_assets, e.event_id,
+                        (SELECT COUNT(*) FROM game_price_history WHERE game_id=p.game_id AND asset_id=1) AS months
+                    FROM game_asset_prices p
+                    JOIN game_price_history h ON h.game_id=p.game_id AND h.asset_id=p.asset_id AND h.month=2
+                    JOIN monthly_snapshots s ON s.game_id=p.game_id AND s.month=h.month
+                    JOIN game_event_logs e ON e.game_id=p.game_id AND e.month=h.month AND e.event_type='NORMAL'
+                    WHERE p.game_id=UUID_TO_BIN(?) AND p.asset_id=1
+                    """)) {
+                query.setString(1, id);
+                try (var row = query.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    long price = state.path("assets").get(0).path("price").asLong();
+                    assertThat(row.getLong(1)).isEqualTo(price);
+                    assertThat(row.getLong(2)).isEqualTo(10000);
+                    assertThat(row.getLong(3)).isEqualTo(price);
+                    assertThat(row.getLong(4)).isEqualTo(state.path("portfolio").path("totalAssets").asLong());
+                    assertThat(row.getString(5)).isEqualTo(choice);
+                    assertThat(row.getInt(6)).isEqualTo(2);
+                    assertThat(row.next()).isFalse();
+                }
+            }
+        }
+    }
+
     private String createGameId() throws Exception {
         String body = mockMvc.perform(post("/api/games")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -782,6 +923,52 @@ class GameApiMySqlIT {
     private String loadGame(String id) throws Exception {
         return mockMvc.perform(get("/api/games/" + id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    private void acknowledgePendingSettlement(String id) throws Exception {
+        var state = objectMapper.readTree(loadGame(id));
+        if (!state.path("pendingSettlement").isNull() && state.path("pendingSettlement").hasNonNull("id")) {
+            String reportId = state.path("pendingSettlement").path("id").asText();
+            mockMvc.perform(post("/api/games/" + id + "/settlements/" + reportId + "/ack"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        }
+    }
+
+    @Test
+    void persistsSettlementBlocksActionsUntilAcknowledgedAndAcknowledgesIdempotently() throws Exception {
+        String id = createGameId();
+        mockMvc.perform(get("/api/games/" + id)).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        mockMvc.perform(tradeRequest(id, "1", "buy", 2)).andExpect(status().isOk());
+        String body = mockMvc.perform(monthRequest(id, "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingSettlement.fromMonth").value(1))
+                .andExpect(jsonPath("$.pendingSettlement.toMonth").value(2))
+                .andExpect(jsonPath("$.pendingSettlement.partial").value(false))
+                .andReturn().getResponse().getContentAsString();
+        var report = objectMapper.readTree(body).get("pendingSettlement");
+        assertThat(objectMapper.readTree(loadGame(id)).get("pendingSettlement")).isEqualTo(report);
+        var parsed = objectMapper.treeToValue(report, com.sw.investmentgame.game.domain.MonthlySettlement.Report.class);
+        assertThat(parsed.stockProfit().add(parsed.dantaProfit()).add(parsed.cashChange()))
+                .isEqualByComparingTo(parsed.totalChange());
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/danta/start").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assetId\":\"1\",\"budget\":100000,\"quantity\":1}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/months/next").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentMonth\":2}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_PENDING"));
+        mockMvc.perform(post("/api/games/" + id + "/settlements/missing/ack")).andExpect(status().isNotFound());
+        String reportId = report.get("id").asText();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(post("/api/games/" + id + "/settlements/" + reportId + "/ack"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.pendingSettlement").isEmpty());
+        }
+        String card = objectMapper.readTree(body).path("pendingAugments").get(0).path("id").asText();
+        mockMvc.perform(post("/api/games/" + id + "/augments/select").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(java.util.Map.of("currentMonth", 2, "selectedAugmentId", card))))
+                .andExpect(status().isOk());
+        mockMvc.perform(tradeRequest(id, "1", "buy", 1)).andExpect(status().isOk());
+        assertThat(objectMapper.readTree(loadGame(id)).get("pendingSettlement").isNull()).isTrue();
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder tradeRequest(

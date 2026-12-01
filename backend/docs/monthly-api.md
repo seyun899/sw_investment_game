@@ -11,11 +11,12 @@
 
 `currentMonth`는 프론트가 마지막으로 조회한 현재 월이며 1~12 사이의 JSON 정수입니다.
 문자열, 소수, null은 거부합니다. 가격·시드·다음 월은 서버가 결정합니다.
-성공하면 HTTP 200으로 전체 GameResponse를 반환합니다. 월을 하나 늘리고 모든 종목의 가격·변동률·이력을 함께 갱신합니다.
-현금·보유 수량·평균가·거래 내역은 유지합니다. 변동률은 `(새 가격 - 이전 가격) / 이전 가격 × 100`입니다.
+성공하면 HTTP 200으로 전체 GameResponse를 반환합니다. 기본 1개월, 특수 이벤트가 있으면 최대 2개월 진행하며 가격·변동률·이력을 함께 갱신합니다.
+보유 수량·평균가·거래 내역은 유지하고 현금에는 증강·돌발·특수 효과를 반영합니다. 변동률은 `(새 가격 - 이전 가격) / 이전 가격 × 100`입니다.
+다음 플레이 가능한 달에 일반 이벤트(증강) 3개를 제공하고 하나를 선택하면 거래를 시작합니다. 선택한 이벤트만 그 턴 결산에 1회 적용하며, 별도 시장 이벤트 자동 추첨은 하지 않습니다. 상세 계약은 [뉴스·특수 이벤트 및 일반 이벤트 선택](special-event-chain-api.md)을 따릅니다.
 프론트 차트는 기존 `histories[assetId]`의 `{month,price}` 배열을 사용합니다.
 
-**1월 시작 후 11번 진행하여 12월에 도달하면 FINISHED로 변경하고 games.ended_at을 UTC 시각으로 기록합니다.**
+**1월 시작 후 총 11개월의 결산(강제 경과 포함)으로 12월에 도달하면 FINISHED로 변경하고 games.ended_at을 UTC 시각으로 기록합니다.**
 월 진행 응답의 `portfolio`는 새 가격을 반영합니다. 12월에는 여기서 최종 총자산과 수익률을 확인할 수 있습니다. 이후 거래·월 진행은 거부합니다. 종료 화면에서 닉네임을 받아 결과를 등록할 수 있습니다. [포트폴리오 응답](game-api.md#포트폴리오-평가) · [결과 제출](result-api.md)
 
 ## 중복 진행과 장애
@@ -69,13 +70,14 @@ docker compose -f docker-compose.yml -f compose.market-engine.yml up --build
 | 400 | INVALID_GAME_ID | UUID 형식 오류 |
 | 404 | GAME_NOT_FOUND | 없는 게임 |
 | 409 | MONTH_MISMATCH | 저장된 월과 불일치 |
+| 409 | AUGMENT_REQUIRED | 이번 달 증강 선택이 남아 있음 |
 | 409 | GAME_FINISHED | 종료된 게임 또는 12월 이후 진행 |
 | 500 | GAME_STATE_INVALID / INVALID_GAME_STATE | 저장 버전·월·가격 이력 오류 |
 | 502 | INVALID_MARKET_RESPONSE | 엔진 응답의 버전·월·가격 목록 오류 |
 | 503 | MARKET_ENGINE_UNAVAILABLE | 엔진 통신·시간 초과·HTTP/JSON 해석 오류 |
 | 503 | DATABASE_UNAVAILABLE | DB 접근 또는 트랜잭션 시작 실패 |
 
-오류 본문은 기존 `{code,message}`입니다. 뉴스 이벤트 효과·랭킹·프론트 API 연결은 이번 범위에 포함하지 않습니다.
+오류 본문은 기존 `{code,message}`입니다. 추가 필드는 [연동 문서](special-event-chain-api.md)를 확인하세요.
 
 ## 검증
 

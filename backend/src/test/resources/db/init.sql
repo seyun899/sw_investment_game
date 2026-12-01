@@ -2,12 +2,23 @@
 -- This is not a production migration and is only copied into a disposable MySQL container.
 USE project_db;
 
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    player_name VARCHAR(50) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_users_username (username)
+);
+
 CREATE TABLE games (
+    user_id INT NULL,
     id BINARY(16) NOT NULL PRIMARY KEY,
     seed BIGINT NOT NULL,
     progress_data JSON,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    ended_at DATETIME
+    ended_at DATETIME,
+    FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
 CREATE TABLE assets (
@@ -22,7 +33,7 @@ CREATE TABLE assets (
 );
 
 CREATE VIEW vw_games AS
-SELECT id, seed, progress_data, created_at, ended_at FROM games;
+SELECT id, user_id, seed, progress_data, created_at, ended_at FROM games;
 
 CREATE TABLE leaderboard (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -52,3 +63,10 @@ GRANT UPDATE (progress_data, ended_at) ON project_db.vw_games TO 'testapp'@'%';
 GRANT SELECT ON project_db.vw_assets TO 'testapp'@'%';
 GRANT INSERT ON project_db.vw_leaderboard TO 'testapp'@'%';
 GRANT SELECT ON project_db.vw_leaderboard_game TO 'testapp'@'%';
+
+CREATE OR REPLACE VIEW vw_users AS
+SELECT id, username, password, player_name, created_at FROM users;
+
+GRANT SELECT, INSERT ON project_db.vw_users TO 'testapp'@'%';
+
+CREATE USER 'investment_app'@'%' ACCOUNT LOCK;

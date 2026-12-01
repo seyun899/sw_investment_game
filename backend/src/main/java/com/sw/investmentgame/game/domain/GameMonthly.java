@@ -26,6 +26,9 @@ public final class GameMonthly {
         if (state.currentMonth() != expectedMonth) {
             throw new MonthException(MONTH_MISMATCH, "이미 월이 변경되었습니다. 게임을 다시 조회해 주세요.");
         }
+        if (state.dantaSession() != null) {
+            throw new MonthException(GAME_FINISHED, "단타가 끝난 뒤 다음 달로 진행할 수 있습니다.");
+        }
     }
 
     public static GameProgress advance(GameProgress state, int expectedMonth, Map<String, Long> prices) {
@@ -70,14 +73,10 @@ public final class GameMonthly {
             nextEventHistory.add(GameProgress.OccurredEvent.from(month, eventDefinition));
         }
 
-        GameProgress nextState = new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                state.performanceHistory(), nextMarketEvent, nextEventHistory);
+        GameProgress nextState = state.withMonthlySnapshot(month, assets, histories, nextMarketEvent, nextEventHistory);
         var performanceHistory = new ArrayList<>(state.performanceHistory());
         performanceHistory.add(GameProgress.MonthlyPerformance.from(month, Portfolio.evaluate(nextState)));
 
-        return new GameProgress(state.schemaVersion(), month, state.totalMonths(), state.initialCash(), state.cash(),
-                month == 12 ? GameStatus.FINISHED : GameStatus.PLAYING, assets, state.positions(), histories, state.trades(),
-                performanceHistory, nextMarketEvent, nextEventHistory);
+        return nextState.withPerformanceHistory(performanceHistory);
     }
 }

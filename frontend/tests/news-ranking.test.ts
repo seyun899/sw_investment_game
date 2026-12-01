@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { assets, assetCategories, assetDetails } from '../src/data/mockGameData.ts'
 import { newsEvents } from '../src/data/newsEvents.ts'
+import { eventCards } from '../src/data/eventCards.ts'
+import { expandedEvents } from '../src/data/expandedEvents.ts'
+import { questEvents } from '../src/data/questEvents.ts'
 import { createGameMainState, gameMainReducer } from '../src/pages/Game-main/gameMainState.ts'
 import { createMockMarketUpdate } from '../src/services/mockMarket.ts'
 import { getAchievements } from '../src/utils/gameProgress.ts'
@@ -24,16 +27,43 @@ test('방산·엔터 종목에 상세 데이터가 있고 뉴스 이벤트의 ID
   }
 })
 
-test('뉴스 이벤트마다 공개할 카드 이미지가 존재한다', (context) => {
-  const missing = newsEvents.filter((event) => !existsSync(new URL(event.image))).map((event) => event.id)
-  const pendingArtwork = new Set([
-    'alien-invasion-declaration', 'energy-curfew', 'asteroid-strike', 'currency-adoption', 'modular-habitat',
-    'defense-drill', 'quantum-communication', 'zero-g-sports-league', 'asteroid-deflection-test',
-  ])
-  if (missing.length > 0 && missing.every((id) => pendingArtwork.has(id))) {
-    context.todo(`원본 이미지 추가 대기: ${missing.join(', ')}`)
-  }
+test('뉴스 이벤트마다 공개할 카드 이미지가 존재한다', () => {
+  const missing = eventCards.filter((event) => event.image && !existsSync(new URL(event.image))).map((event) => event.id)
   assert.deepEqual(missing, [])
+})
+
+test('퀘스트 카드는 전용 PNG와 서버의 같은 산업 효과·지원금을 사용한다', () => {
+  const source = readFileSync(new URL('../../backend/src/main/java/com/sw/investmentgame/game/domain/QuestEventCatalog.java', import.meta.url), 'utf8')
+  const definitions = source.split('new MarketEventCatalog.EventDefinition(').slice(1).map(block => {
+    const header = block.match(/^"([^"]+)", (\d), "([^"]+)",\s*"([^"]+)"/)!
+    return { id: header[1], grade: Number(header[2]), title: header[3], description: header[4], questEvent: true,
+      cashDelta: Number(block.match(/true, ([\d_]+)L/)![1].replaceAll('_', '')),
+      effects: [...block.matchAll(/new MarketEventCatalog.Effect\("([^"]+)", "(-?[\d.]+)"\)/g)]
+        .map(match => ({ category: match[1], rate: Number(match[2]) })),
+    }
+  })
+  assert.equal(questEvents.length, 6)
+  assert.equal(new Set(questEvents.map(card => card.image)).size, 6)
+  assert.deepEqual(definitions, questEvents.map(({ id, grade, title, description, questEvent, cashDelta, effects }) =>
+    ({ id, grade, title, description, questEvent, cashDelta, effects })))
+  for (const card of questEvents) {
+    assert.ok(card.effects.every(effect => assetCategories.includes(effect.category)))
+    const png = readFileSync(new URL(card.image))
+    assert.equal(png.subarray(1, 4).toString(), 'PNG')
+    assert.equal(png.readUInt32BE(16), 1024)
+    assert.equal(png.readUInt32BE(20), 1536)
+  }
+  assert.equal(eventCards.length, 29 + expandedEvents.length)
+  assert.equal(new Set(eventCards.map(card => card.id)).size, eventCards.length)
+})
+
+test('도감의 23개 이벤트 효과는 서버 가격 계산 카탈로그와 일치한다', () => {
+  const source = readFileSync(new URL('../../backend/src/main/java/com/sw/investmentgame/game/domain/MarketEventCatalog.java', import.meta.url), 'utf8')
+  const definitions = source.split('new EventDefinition(').slice(1).map(block => ({
+    id: block.match(/^"([^"]+)"/)![1],
+    effects: [...block.matchAll(/new Effect\("([^"]+)", "(-?[\d.]+)"\)/g)].map(match => ({ category: match[1], rate: Number(match[2]) })),
+  }))
+  assert.deepEqual(definitions, newsEvents.map(({ id, effects }) => ({ id, effects })))
 })
 
 test('모든 카드의 선택은 공개하지 않고, 해당 이벤트가 실제 발생한 월에만 공개하며 가격에 영향을 준다', () => {
@@ -82,7 +112,7 @@ test('선택 변경·취소·자동 발생·재발생과 잘못된 월 응답에
 
 test('탭을 전환해도 거래·선택·공개 기록이 유지되며 업적은 실제 성공한 행동으로 달성한다', () => {
   let state = createGameMainState()
-  for (const section of ['뉴스', '랭킹', '업적', '주식'] as const) {
+  for (const section of ['뉴스', '이벤트', '특수 이벤트', '랭킹', '업적', '주식'] as const) {
     const game = state.game
     state = gameMainReducer(state, { type: 'selectSection', section })
     assert.equal(state.ui.section, section)
@@ -102,4 +132,15 @@ test('탭을 전환해도 거래·선택·공개 기록이 유지되며 업적�
   assert.equal(state.ui.selectedAssetId, 'starlight-media')
   assert.equal(getAchievements(state.game).filter((item) => item.unlocked).length, 3)
   assert.equal(state.game.discoveredEvents['platform-outage'], 2)
+})
+test('확장 카드 95종의 ID와 산업 효과 및 현금 지급액이 서버와 일치한다', () => {
+  const path = '../../backend/src/main/java/com/sw/investmentgame/game/domain/ExpandedEventCatalog.java'
+  const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+  const definitions = source.split('new EventDefinition(').slice(1).map(block => ({
+    id: block.match(/^"([^"]+)"/)![1],
+    effects: [...block.matchAll(/new Effect\("([^"]+)", "(-?[\d.]+)"\)/g)].map(match => ({ category: match[1], rate: Number(match[2]) })),
+    cashDelta: Number(block.match(/false, (\d+)L/)?.[1] ?? 0),
+  }))
+  assert.equal(definitions.length, 95)
+  assert.deepEqual(definitions, expandedEvents.map(({ id, effects, cashDelta }) => ({ id, effects, cashDelta: cashDelta ?? 0 })))
 })

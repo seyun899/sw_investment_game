@@ -1,0 +1,69 @@
+.danta-screen { position: relative; padding: 20px; border-color: #36a9bc; background: radial-gradient(ellipse at 75% 0%, #26396a 0, #151a3d 54%); }
+.danta-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 2px solid var(--border-muted); }
+.danta-kicker, .danta-setup-copy > span, .danta-result > span { color: var(--cyan); font-size: 10px; font-weight: 700; letter-spacing: 1.3px; }
+.danta-header h2 { margin-top: 4px; color: var(--text); font-size: 20px; }
+.danta-header h2 small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.danta-header-meta { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 12px; }
+.danta-header-meta b { margin-left: 5px; color: var(--yellow); }
+.danta-timer { min-width: 86px; padding: 6px 9px; border: 2px solid #ff8581; background: #351c3c; color: #ffaaa3; font: 700 21px/1.2 monospace; text-align: center; font-variant-numeric: tabular-nums; }
+.danta-countdown { display: flex; min-height: 390px; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--text); font-size: 18px; }
+.danta-countdown strong { color: var(--yellow); font: 700 72px/1 monospace; }
+.danta-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); gap: 28px; align-items: center; max-width: 900px; min-height: 390px; margin: auto; padding: 28px; }
+.danta-setup-copy h3, .danta-result h3 { margin: 10px 0; color: var(--yellow); font-size: 23px; }
+.danta-setup-copy p { max-width: 460px; margin-top: 12px; color: var(--muted); line-height: 1.8; }
+.danta-setup-copy p strong { color: var(--yellow); }
+.danta-fields { display: flex; flex-direction: column; gap: 12px; }
+.danta-fields label { display: flex; flex-direction: column; gap: 6px; color: #d9defd; font-size: 12px; font-weight: 700; }
+.danta-fields label span { color: var(--muted); font-size: 10px; font-weight: 400; }
+.danta-fields input { min-height: 42px; border: 2px solid var(--border-light); padding: 8px 11px; background: var(--panel-inset); color: var(--text); font: inherit; }
+.danta-setup-price { display: flex; flex-direction: column; gap: 8px; margin: 20px 0; border: 2px solid var(--border-muted); padding: 14px; background: var(--panel-inset); }
+.danta-setup-price span, .danta-trade-preview > span { color: var(--muted); font-size: 12px; }
+.danta-setup-price strong { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; }
+.danta-presets { display: flex; gap: 6px; }
+.danta-presets button { flex: 1; min-height: 34px; border: 2px solid var(--border-light); padding: 5px; background: var(--row-bg); color: var(--text); font: inherit; font-size: 12px; }
+.danta-presets button[aria-pressed="true"] { border-color: var(--cyan); background: #176478; }
+.danta-presets button:disabled { opacity: .45; cursor: not-allowed; }
+.danta-trade-preview { display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--border-muted); padding: 12px; background: var(--panel-inset); overflow-wrap: anywhere; }
+.danta-trade-preview strong { color: var(--yellow); font-size: 13px; line-height: 1.6; }
+.danta-trade-preview small { color: #ffaaa3; font-size: 11px; line-height: 1.6; }
+.danta-order-row > span:first-child small { display: block; margin-top: 6px; font-size: 11px; }
+.danta-primary, .danta-secondary, .danta-buy, .danta-sell { min-height: 43px; border: 3px solid; padding: 8px 14px; font: inherit; font-weight: 700; }
+.danta-primary { border-color: #fff0a0; background: var(--yellow); color: #1b1930; box-shadow: 3px 3px 0 #8f761c; }
+.danta-secondary { border-color: var(--border-light); background: var(--row-bg); color: var(--text); }
+.danta-primary:disabled, .danta-secondary:disabled, .danta-buy:disabled, .danta-sell:disabled { opacity: .45; cursor: not-allowed; }
+.danta-market-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 14px 0; }
+.danta-market-strip > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; border: 2px solid var(--border-muted); padding: 8px 10px; background: #101531aa; }
+.danta-market-strip span { color: var(--muted); font-size: 10px; }
+.danta-market-strip strong { overflow: hidden; color: var(--text); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.danta-chart { border: 2px solid var(--border-muted); background: #0e132c; color: var(--up); }
+.danta-chart.chart-down { color: var(--down); }
+.danta-chart svg { display: block; width: 100%; height: clamp(220px, 34vw, 330px); }
+.danta-chart svg line { stroke: #323a70; stroke-width: 1; stroke-dasharray: 3 5; }
+.danta-chart svg polyline { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: square; stroke-linejoin: bevel; vector-effect: non-scaling-stroke; }
+.danta-chart svg text { fill: #9da8d4; font: 11px monospace; }
+.danta-chart-caption { display: flex; justify-content: space-between; padding: 7px 12px; border-top: 1px solid var(--border-muted); color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.danta-order-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.danta-order-row > span:first-child { margin-right: auto; color: var(--muted); font-size: 12px; }
+.danta-order-row > span:first-child strong { margin-left: 5px; color: var(--text); }
+.danta-buy { min-width: 150px; border-color: #45cfa4; background: #247f71; color: #effff8; }
+.danta-sell { min-width: 150px; border-color: #ff8581; background: #9b465d; color: #fff2ed; }
+.danta-order-status { color: var(--cyan); font-size: 11px; }
+.danta-error { margin-top: 12px; border: 1px solid #ff8581; padding: 8px 10px; background: #351c3c; color: #ffaaa3; }
+.danta-abort { display: block; margin: 14px auto 0; border: 0; padding: 6px 10px; background: transparent; color: var(--muted); font-size: 11px; text-decoration: underline; }
+.danta-result { display: flex; flex-direction: column; align-items: center; min-height: 390px; justify-content: center; text-align: center; }
+.danta-result p { margin: 6px; color: var(--muted); }
+.danta-result p strong { margin-left: 8px; color: var(--text); font-size: 18px; }
+.danta-result .danta-price-note { margin: 18px 0; font-size: 12px; }
+.danta-result .danta-primary { min-width: 220px; margin-top: 5px; }
+@media (max-width: 760px) {
+  .danta-screen { padding: 13px; }
+  .danta-setup { grid-template-columns: 1fr; gap: 18px; min-height: 0; padding: 24px 7px; }
+  .danta-setup-copy h3 { font-size: 19px; }
+  .danta-market-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .danta-market-strip > div:last-child { grid-column: 1 / -1; }
+  .danta-order-row { flex-wrap: wrap; }
+  .danta-order-row > span:first-child { width: 100%; }
+  .danta-buy, .danta-sell { flex: 1; min-width: 120px; }
+  .danta-header h2 { font-size: 16px; }
+  .danta-header-meta { flex-direction: column; align-items: flex-end; gap: 5px; }
+}

@@ -14,11 +14,18 @@ public final class GameTrading {
     }
 
     public static GameProgress execute(GameProgress state, String assetId, String side, int quantity) {
+        state = MonthlySettlement.ensure(state);
+        if (state.dantaSession() != null) {
+            throw new TradeException(INVALID_TRADE, "단타 진행 중에는 일반 주식 거래를 할 수 없습니다.");
+        }
         if (assetId == null || assetId.isBlank() || !("buy".equals(side) || "sell".equals(side)) || quantity <= 0) {
             throw new TradeException(INVALID_TRADE, "종목, 거래 방향과 양의 정수 수량이 필요합니다.");
         }
         if (state.status() != GameStatus.PLAYING) {
             throw new TradeException(GAME_FINISHED, "종료된 게임에서는 거래할 수 없습니다.");
+        }
+        if (!state.pendingAugments().isEmpty()) {
+            throw new TradeException(AUGMENT_REQUIRED, "이번 달 일반 이벤트를 먼저 선택해 주세요.");
         }
         var asset = state.assets().stream().filter(item -> item.id().equals(assetId)).findFirst()
                 .orElseThrow(() -> new TradeException(ASSET_NOT_FOUND, "게임의 종목을 찾을 수 없습니다."));
@@ -61,9 +68,9 @@ public final class GameTrading {
             trades.add(new GameProgress.Trade(UUID.randomUUID().toString(), state.currentMonth(), assetId,
                     side, quantity, asset.price(), amount));
             trades.addAll(state.trades());
-            return new GameProgress(state.schemaVersion(), state.currentMonth(), state.totalMonths(),
-                    state.initialCash(), cash, state.status(), state.assets(), positions, state.histories(), trades,
-                    state.performanceHistory(), state.marketEvent(), state.eventHistory());
+            GameProgress next = state.withTrade(cash, positions, trades);
+            return "sell".equals(side) ? next.withSettlementBook(MonthlySettlement.recordRealized(state.settlementBook(),
+                    BigDecimal.valueOf(asset.price()).subtract(position.averagePrice()).multiply(BigDecimal.valueOf(quantity)))) : next;
         } catch (ArithmeticException exception) {
             throw new TradeException(INVALID_TRADE_AMOUNT, "거래 금액 또는 보유 수량이 허용 범위를 초과했습니다.");
         }

@@ -2,7 +2,7 @@ package com.sw.investmentgame.game.domain;
 
 public class MonthException extends RuntimeException {
     public enum Reason {
-        INVALID_MONTH, MONTH_MISMATCH, GAME_FINISHED, INVALID_GAME_STATE,
+        INVALID_MONTH, INVALID_AUGMENT, AUGMENT_REQUIRED, MONTH_MISMATCH, GAME_FINISHED, INVALID_GAME_STATE,
         MARKET_ENGINE_UNAVAILABLE, INVALID_MARKET_RESPONSE
     }
 
