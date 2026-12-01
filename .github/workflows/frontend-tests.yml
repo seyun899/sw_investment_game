@@ -1,0 +1,70 @@
+name: Frontend Test
+
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
+on:
+  push:
+    branches: [develop, 'release/**', release, main]
+    paths:
+      - 'frontend/**'
+      # Frontend tests compare cards and encoding with the production catalogs.
+      - 'backend/src/main/**'
+      - 'scripts/repair-catalog-encoding*'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - 'frontend/**'
+      # Frontend tests compare cards and encoding with the production catalogs.
+      - 'backend/src/main/**'
+      - 'scripts/repair-catalog-encoding*'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  frontend-tests:
+    name: Frontend tests, static checks and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24 and npm cache
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run all existing frontend game tests
+        working-directory: frontend
+        run: npm run test:game
+
+      - name: Verify catalogue encoding repair logic
+        run: node --test scripts/repair-catalog-encoding.test.mjs
+
+      - name: Check frontend static analysis
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: npm run build
