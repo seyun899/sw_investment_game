@@ -1,23 +1,18 @@
-name: backend-tests
+name: Backend Test
 
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
 on:
   push:
-    branches:
-      - feature/backend
-      - 'feature/be-*'
-      - feature/special-event-chain
-      - feature/quest-events-balance
+    branches: [develop, 'release/**', release, main]
     paths:
       - 'backend/**'
-      - 'market-engine/**'
-      - 'compose.market-engine.yml'
-      - 'scripts/QuestBalanceSimulation.java'
-      - '.github/workflows/backend-tests.yml'
+      - '.github/workflows/**'
   pull_request:
-    branches:
-      - feature/backend
-      - develop
-      - main
+    branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,15 +21,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   backend-tests:
-    name: Backend tests
+    name: Backend unit tests and build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,16 +45,22 @@ jobs:
           cache-dependency-path: |
             backend/pom.xml
             backend/.mvn/wrapper/maven-wrapper.properties
-            market-engine/pom.xml
-            market-engine/.mvn/wrapper/maven-wrapper.properties
 
-      - name: Test and package market engine
-        working-directory: market-engine
-        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true verify
-
+      # Event/price tests belong to Market Engine Test; *BalanceTest to Game Balance Test.
+      # Standard Surefire test naming patterns are retained; MySQL ITs use Failsafe separately.
       - name: Test and package backend
-        run: ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true -Pmysql-integration verify
+        working-directory: backend
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true
+          '-Dtest=Test*,*Test,*Tests,*TestCase,!MarketEventTest,!NormalEventTest,!EventChainTest,!QuestEventTest,!*BalanceTest'
+          verify
 
-      - name: Verify seven-turn quest economy with production engines
-        working-directory: .
-        run: java -cp 'backend/target/classes:market-engine/target/classes' scripts/QuestBalanceSimulation.java
+      - name: Preserve test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports/
+          retention-days: 14
+

@@ -1,22 +1,39 @@
-name: Compose game smoke test
+name: Compose Smoke Test
 
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
 on:
   push:
-    branches: ['feature/**', develop, 'release/**', release, main]
+    branches: [develop, 'release/**', release, main]
     paths:
       - '*compose*.yml'
       - 'database/**'
       - 'backend/**'
       - 'market-engine/**'
       - 'frontend/**'
-      - 'scripts/**'
-      - '.github/workflows/compose-smoke.yml'
+      - 'scripts/verify-event-chain.py'
+      - '.github/workflows/**'
   pull_request:
     branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - '*compose*.yml'
+      - 'database/**'
+      - 'backend/**'
+      - 'market-engine/**'
+      - 'frontend/**'
+      - 'scripts/verify-event-chain.py'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   fresh-game:
@@ -29,9 +46,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Verify catalogue encoding repair logic
-        run: node --test scripts/repair-catalog-encoding.test.mjs
 
       - name: Generate credentials for the disposable DB
         run: |
@@ -84,6 +98,18 @@ jobs:
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --tail 100 backend frontend market-engine mysql
+
+      - name: Preserve test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compose-smoke-reports
+          path: |
+            ${{ runner.temp }}/game.json
+            ${{ runner.temp }}/settlement.json
+            ${{ runner.temp }}/expected.tsv
+            ${{ runner.temp }}/actual.tsv
+          retention-days: 14
 
       - name: Remove the disposable stack
         if: always()

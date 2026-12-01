@@ -1,0 +1,67 @@
+name: Database Integration Test
+
+# Feature branches run once through their PR, avoiding duplicate push + PR runs.
+on:
+  push:
+    branches: [develop, 'release/**', release, main]
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [develop, 'release/**', release, main, feature/backend]
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  database-integration-tests:
+    name: MySQL persistence and API integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21 and Maven cache
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+
+      # Compile tests, then run and verify the existing Failsafe suite once.
+      # No Surefire unit-suite rerun, skip flags or changed integration assertions.
+      - name: Run existing MySQL 8.4 Testcontainers integration suite
+        working-directory: backend
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -DfailIfNoTests=true
+          -Pmysql-integration test-compile failsafe:integration-test failsafe:verify
+
+      - name: Preserve test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: database-integration-test-reports
+          path: |
+            backend/target/failsafe-reports/
+          retention-days: 14
+
